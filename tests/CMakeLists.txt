@@ -35,6 +35,7 @@ add_executable(
   test-update.cpp
   test-clock.cpp
   test-scripture.cpp
+  test-spoken.cpp
   test-lyrics.cpp
   test-slides.cpp
   test-packs.cpp
@@ -61,6 +62,7 @@ add_executable(
   "${SCRIPTURE_SRC}/core/books.cpp"
   "${SCRIPTURE_SRC}/core/reference.cpp"
   "${SCRIPTURE_SRC}/core/bible.cpp"
+  "${SCRIPTURE_SRC}/core/spoken.cpp"
   "${LYRICS_SRC}/core/song.cpp"
   "${SLIDES_SRC}/core/deck.cpp"
   "${SLIDES_SRC}/core/graphic-place.cpp"

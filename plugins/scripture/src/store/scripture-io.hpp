@@ -19,6 +19,8 @@ struct ScriptureSettings {
 	std::vector<std::string> saved;         // saved scriptures, as typed references ("John 3:16")
 	std::string lastTyped;
 	bool searchMode = false; // the type box search words, not references
+	std::string listenUuid;  // the sound source "Listen for verses" uses; listening itself is off when OBS starts
+	std::string listenName;
 };
 
 ScriptureSettings loadSettings();

@@ -62,6 +62,7 @@ bool obs_module_load(void)
 					{"Laycue.Scripture.Toggle", "Laycue.Scripture.Hotkey.Toggle"},
 					{"Laycue.Scripture.NextVerse", "Laycue.Scripture.Hotkey.Next"},
 					{"Laycue.Scripture.PreviousVerse", "Laycue.Scripture.Hotkey.Previous"},
+					{"Laycue.Scripture.ShowHeard", "Laycue.Scripture.Hotkey.Heard"},
 				},
 				[](int index) {
 					if (g_dock)

@@ -13,6 +13,7 @@
 #include "slides/style-editor.hpp"
 #include "ui/brand-mark.hpp"
 #include "ui/controls.hpp"
+#include "ui/listen-card.hpp"
 #include "ui/pack-switcher.hpp"
 #include "ui/pages/helpers.hpp"
 #include "ui/presence-text.hpp"
@@ -172,6 +173,23 @@ void ScriptureDock::build()
 	versionRow_->setOpen(true);
 	connect(versionRow_, &RowButton::clicked, this, &ScriptureDock::chooseVersion);
 	s->addWidget(versionRow_);
+
+	// Verses the speaker names come up here; one tap shows them.
+	listen_ = new ListenCard({settings_.listenUuid, settings_.listenName}, stage);
+	connect(listen_, &ListenCard::sourceChosen, this, [this](const SoundSource &source) {
+		settings_.listenUuid = source.uuid;
+		settings_.listenName = source.name;
+		save();
+	});
+	connect(listen_, &ListenCard::verseChosen, this, [this](const Reference &heard) {
+		Reference ref = heard;
+		ref.verseFrom = std::max(1, ref.verseFrom);
+		searching_ = false;
+		shown_ = true;
+		showVerse(ref);
+		setFocus(); // Left and Right step on from it
+	});
+	s->addWidget(listen_);
 
 	// The type box works in either of two ways: a quick reference ("jn 3 16") or a word search.
 	mode_ = new Segmented(stage);
@@ -470,6 +488,9 @@ void ScriptureDock::showVerse(const Reference &ref)
 	current_.verseTo = 0;
 	viewing_ = current_;
 	input_->setReference(current_); // the box shows what is on screen
+	if (!searchMode_)
+		hint_->clear();
+	listen_->shown(current_); // "verse seventeen" goes on from here
 	push();
 	if (shown_)
 		bringToLiveScene(sourceName_);
@@ -563,6 +584,8 @@ void ScriptureDock::runHotkey(int index)
 			step(1);
 		else if (index == 2)
 			step(-1);
+		else if (index == 3)
+			listen_->chooseNewest();
 	} catch (...) {
 		obs_log(LOG_ERROR, "Laycue Scripture: error running a hotkey");
 	}
@@ -700,6 +723,7 @@ bool ScriptureDock::useVersion(const VersionFile &version)
 		return false;
 	}
 	bible_ = bible;
+	listen_->setBible(bible);
 	version_ = version;
 	settings_.version = version.file;
 	versionRow_->setValue(qs(bible_->abbrev + " \xC2\xB7 " + bible_->name));

@@ -147,6 +147,10 @@ jobs:
           codesign: ${{ fromJSON(needs.check-event.outputs.codesign) }}
           codesignIdent: ${{ steps.codesign.outputs.codesignIdent }}
 
+      - name: Check Listening Program 👂
+        # Laycue: starts the installed laycue-listen on this system and checks it hears a spoken reference.
+        run: python3 tests/listen/check.py release
+
       - name: Package Plugin 📀
         uses: ./.github/actions/package-plugin
         with:
@@ -227,6 +231,10 @@ jobs:
           target: x86_64
           config: ${{ needs.check-event.outputs.config }}
 
+      - name: Check Listening Program 👂
+        # Laycue: starts the installed laycue-listen on this system and checks it hears a spoken reference.
+        run: python3 tests/listen/check.py release
+
       - name: Package Plugin 📀
         uses: ./.github/actions/package-plugin
         with:
@@ -297,6 +305,10 @@ jobs:
         with:
           target: x64
           config: ${{ needs.check-event.outputs.config }}
+
+      - name: Check Listening Program 👂
+        # Laycue: starts the installed laycue-listen on this system and checks it hears a spoken reference.
+        run: python tests/listen/check.py release
 
       - name: Package Plugin 📀
         uses: ./.github/actions/package-plugin

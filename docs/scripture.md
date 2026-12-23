@@ -75,3 +75,34 @@ The version, the reference box, the chapter (scrolling inside its own box) and *
 one view; the looks and saved verses sit below a bar you can drag. Typing a reference moves the list to it as you
 type (the verse gets an arrow) without changing what is on screen; **Enter** shows it. Above Show, the quick strip
 switches **Full** screen / **Lower third** and the **Background** on, off or to another colour.
+
+## Listen for verses
+
+The Bible panel can listen to the preacher's microphone and suggest the verses they name. It is off until you turn it on,
+and off again each time OBS starts.
+
+1. In the Bible panel, turn on **Listen for verses**.
+2. The first time, choose the source the preacher's microphone is on (a clean feed from the mixer is best). **Sound
+   from** changes it later.
+3. When the preacher says "John chapter three, verse sixteen", **John 3:16** comes up in the panel, newest first, three
+   at the most. Tap it and it goes on screen. Nothing goes on screen by itself.
+4. "Verse seventeen", "next verse" and "chapter four" go on from the last one.
+
+A hotkey (OBS Settings -> Hotkeys -> "Laycue Scripture: show the newest verse heard") does the same as the tap.
+
+What to expect:
+
+- It hears references that are said, not verses quoted without one. A name alone ("Mark, please stand up") is ignored.
+- It will miss some and mishear some: noise, music and strong accents make it worse. Always look before you tap.
+  Haggai, Habakkuk, Zechariah, Galatians, Philippians, Colossians and Thessalonians are not in the voice files'
+  dictionary, so they are recognised by how they sound, which is less sure.
+- It takes about 4% of one processor core and about 190 MB of memory (measured on a 2.1 GHz server processor), at a lower
+  priority than OBS. If OBS starts missing frames it rests for a minute.
+- A source muted in OBS is not listened to. Its volume slider makes no difference.
+- It works without internet. No sound is saved or sent anywhere.
+
+Code: `core/spoken.*` turns the words into references and checks them against the chapters and verses that exist (tested
+in `tests/test-spoken.cpp`); `obs/verse-listener.*` copies the source's sound; `ui/listen-card.*` is the switch and the
+suggestions; `listen/` is **laycue-listen**, a separate small program so that a fault in the speech recogniser can't
+reach OBS. It uses Vosk (Apache 2.0); CMake fetches the library and the voice files from fixed addresses and checks
+their checksums. `tests/listen/check.py` starts the installed program on all three systems in CI.

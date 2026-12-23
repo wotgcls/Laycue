@@ -45,6 +45,7 @@ struct ThemePack;
 namespace laycue::scripture {
 
 class ReferenceBox;
+class ListenCard;
 
 class ScriptureDock : public QWidget {
 	Q_OBJECT
@@ -53,7 +54,7 @@ public:
 	explicit ScriptureDock(QWidget *parent = nullptr);
 	~ScriptureDock() override;
 
-	void runHotkey(int index); // 0 show/hide, 1 next, 2 previous
+	void runHotkey(int index); // 0 show/hide, 1 next, 2 previous, 3 the newest verse heard
 	// The source clicked in the Sources list: bring this panel forward, ready with its type box.
 	void bringForward();
 
@@ -98,6 +99,7 @@ private:
 	ui::RowButton *versionRow_ = nullptr;
 	QLabel *presence_ = nullptr;
 	QLabel *status_ = nullptr;
+	ListenCard *listen_ = nullptr; // "Listen for verses": suggests the ones the speaker names
 	ReferenceBox *input_ = nullptr;
 	ui::Segmented *mode_ = nullptr;       // Reference / Search, above the type box
 	QLineEdit *searchInput_ = nullptr;    // plain text, shown in Search mode
