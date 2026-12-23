@@ -1,6 +1,7 @@
 #include "obs/service-graphics.hpp"
 
 #include "core/graphic-place.hpp"
+#include "obs/scene-presence.hpp"
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
@@ -48,6 +49,9 @@ template<typename Fn> void eachScene(Fn fn)
 			fn(scene, list.sources.array[i]);
 	}
 	obs_frontend_source_list_free(&list);
+	OBSSourceAutoRelease copy = onAirCopy(); // Studio Mode: what viewers see changes too
+	if (copy)
+		fn(obs_scene_from_source(copy), copy.Get());
 }
 
 // A scene used inside another scene is skipped when a graphic goes everywhere: the graphic would show twice there.
@@ -166,6 +170,9 @@ bool putInLive(obs_source_t *source, const Graphic &g)
 	obs_scene_t *scene = current ? obs_scene_from_source(current) : nullptr;
 	if (scene)
 		putIn(scene, source, g);
+	OBSSourceAutoRelease copy = onAirCopy();
+	if (copy)
+		putIn(obs_scene_from_source(copy), source, g);
 	return scene != nullptr;
 }
 
@@ -275,7 +282,9 @@ void setGraphicEverywhere(const std::string &name, bool everywhere)
 	// Back to one scene: the one on Program keeps it.
 	OBSSourceAutoRelease current = obs_frontend_get_current_scene();
 	eachScene([&](obs_scene_t *scene, obs_source_t *sceneSource) {
-		obs_sceneitem_t *item = sceneSource == current ? nullptr : obs_scene_find_source(scene, name.c_str());
+		// By name, so the copy on air in Studio Mode keeps it as well.
+		const bool live = current && str(obs_source_get_name(sceneSource)) == str(obs_source_get_name(current));
+		obs_sceneitem_t *item = live ? nullptr : obs_scene_find_source(scene, name.c_str());
 		if (item)
 			obs_sceneitem_remove(item);
 	});
@@ -302,10 +311,13 @@ void refreshEverywhere()
 void tuckUnderWords(const std::string &sourceName, bool underGraphics)
 {
 	OBSSourceAutoRelease current = obs_frontend_get_current_scene();
-	obs_scene_t *scene = current ? obs_scene_from_source(current) : nullptr;
-	obs_sceneitem_t *item = scene ? obs_scene_find_source(scene, sourceName.c_str()) : nullptr;
-	if (item)
-		tuck(scene, item, underGraphics);
+	OBSSourceAutoRelease copy = onAirCopy();
+	for (obs_source_t *source : {current.Get(), copy.Get()}) {
+		obs_scene_t *scene = source ? obs_scene_from_source(source) : nullptr;
+		obs_sceneitem_t *item = scene ? obs_scene_find_source(scene, sourceName.c_str()) : nullptr;
+		if (item)
+			tuck(scene, item, underGraphics);
+	}
 }
 
 } // namespace laycue::present

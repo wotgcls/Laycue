@@ -7,6 +7,7 @@
 #include "ui/brand-mark.hpp"
 #include "ui/controls.hpp"
 #include "ui/pack-switcher.hpp"
+#include "obs/scene-presence.hpp"
 #include "ui/presence-text.hpp"
 #include "ui/pages/helpers.hpp"
 #include "ui/style.hpp"
@@ -133,6 +134,12 @@ ClockDock::ClockDock(QWidget *parent) : QWidget(parent)
 	poll();
 	pollTimer_.start();
 	packs::onPackApplied(this, [this](const packs::ThemePack &pack) {
+		if (settings_.design != pack.clock.design) { // a new design comes with the place it was made for
+			const DesignDefaults def = defaultsFor(Design(pack.clock.design));
+			settings_.background = int(def.background);
+			settings_.align = def.align;
+			settings_.vertical = def.vertical;
+		}
 		settings_.design = pack.clock.design;
 		settings_.text = pack.clock.text;
 		settings_.accent = pack.clock.accent;
@@ -218,6 +225,14 @@ void ClockDock::build()
 	scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	contentLayout->addWidget(scroll_);
 
+	auto *footer = new QHBoxLayout(); // always in reach, like Show on screen in the other panels
+	footer->setContentsMargins(size::margin, 4, size::margin, 8);
+	showButton_ = new ActionButton(lt("Laycue.Clock.Show"), ActionButton::Kind::Primary, content);
+	showButton_->setMinimumHeight(size::touch);
+	connect(showButton_, &QAbstractButton::clicked, this, &ClockDock::toggleShown);
+	footer->addWidget(showButton_);
+	contentLayout->addLayout(footer);
+
 	toastLabel_ = new QLabel(content);
 	toastLabel_->setStyleSheet(
 		QStringLiteral("background: %1; color: %2; border-radius: 16px; padding: 8px 14px; font-size: 12px;")
@@ -265,7 +280,7 @@ void ClockDock::rebuild()
 	{
 		auto *row = new QHBoxLayout();
 		row->setSpacing(size::gapSmall);
-		startButton_ = new ActionButton(lt("Laycue.Clock.Start"), ActionButton::Kind::Primary, stage);
+		startButton_ = new ActionButton(lt("Laycue.Clock.Start"), ActionButton::Kind::Secondary, stage);
 		startButton_->setMinimumHeight(size::controlHeight + 6);
 		connect(startButton_, &QAbstractButton::clicked, this, &ClockDock::startPause);
 		row->addWidget(startButton_, 3);
@@ -658,8 +673,21 @@ void ClockDock::startPause()
 		poll();
 		if (!status_.found)
 			return; // it said why
+		if (status_.running)
+			return; // counting to a time of day runs from the moment it exists
 	}
 	toggleClock(target_);
+	poll();
+}
+
+void ClockDock::toggleShown()
+{
+	if (shown_)
+		hideInLiveScene(target_);
+	else if (!status_.found)
+		addLayer(false); // the first time, Laycue puts the timer in the scene itself
+	else
+		bringToLiveScene(target_);
 	poll();
 }
 
@@ -681,6 +709,7 @@ void ClockDock::addLayer(bool everywhere)
 	}
 	target_ = name;
 	applyNow();
+	bringToLiveScene(name);
 	if (everywhere) {
 		const int added = addToAllScenes(name);
 		toast(lt("Laycue.Clock.AddedToScenes").arg(added));
@@ -747,6 +776,8 @@ void ClockDock::poll()
 		if (sceneLabel_) {
 			bool live = false;
 			sceneLabel_->setText(status_.found ? presenceText(presenceOf(target_), live) : QString());
+			shown_ = live;
+			showButton_->setText(live ? lt("Laycue.Clock.Hide") : lt("Laycue.Clock.Show"));
 			sceneLabel_->setVisible(!sceneLabel_->text().isEmpty());
 			sceneLabel_->setStyleSheet(
 				labelStyle(live ? color::next : color::textTertiary, sceneLabel_->font()));

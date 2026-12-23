@@ -16,6 +16,7 @@
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QMessageBox>
 #include <QLabel>
 #include <QPainter>
 #include <QPointer>
@@ -258,9 +259,11 @@ void PackWindow::share()
 	if (!pack)
 		return;
 	const ThemePack chosen = *pack;
+	QString fileName = QString::fromStdString(chosen.id);
+	if (fileName.startsWith(QStringLiteral("my-")))
+		fileName.remove(0, 3); // "my-" only tells own looks apart inside Laycue
 	QString file = QFileDialog::getSaveFileName(this, lt("Laycue.Packs.Share"),
-						    QString::fromStdString(chosen.id) + QStringLiteral(".laycuepack"),
-						    lt("Laycue.Packs.Files"));
+						    fileName + QStringLiteral(".laycuepack"), lt("Laycue.Packs.Files"));
 	if (file.isEmpty())
 		return;
 	if (!file.endsWith(QStringLiteral(".laycuepack")))
@@ -274,7 +277,12 @@ void PackWindow::removeSelected()
 	const ThemePack *pack = selected();
 	if (!pack)
 		return;
-	removePack(pack->id);
+	const std::string id = pack->id;
+	if (QMessageBox::question(this, lt("Laycue.Packs.Remove"),
+				  lt("Laycue.Packs.RemoveAsk").arg(QString::fromStdString(pack->name))) !=
+	    QMessageBox::Yes)
+		return;
+	removePack(id);
 	gallery_->setCurrent(QString());
 	reload(std::string());
 	say(lt("Laycue.Packs.Removed"));

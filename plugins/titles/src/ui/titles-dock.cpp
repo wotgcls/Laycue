@@ -7,6 +7,7 @@
 #include "ui/brand-mark.hpp"
 #include "ui/controls.hpp"
 #include "ui/pack-switcher.hpp"
+#include "obs/scene-presence.hpp"
 #include "ui/presence-text.hpp"
 #include "ui/customize-page.hpp"
 #include "ui/logo-parts-dialog.hpp"
@@ -875,6 +876,7 @@ bool TitlesDock::applyAndShow()
 		toast(lt("Laycue.Titles.NoLayerToast"));
 		return false;
 	}
+	bringToLiveScene(target(), true);
 	if (!showOnAir(target())) {
 		toast(lt("Laycue.Titles.ShowFailed"));
 		return false;
@@ -1094,7 +1096,8 @@ void TitlesDock::updateStatus()
 {
 	if (sceneLabel_) {
 		bool live = false;
-		sceneLabel_->setText(sources_.empty() ? QString() : presenceText(presenceOf(target()), live));
+		sceneLabel_->setText(sources_.empty() ? QString()
+						      : presenceText(presenceOf(target()), live, status_.live()));
 		sceneLabel_->setStyleSheet(labelStyle(live ? color::next : color::textTertiary, sceneLabel_->font()));
 	}
 	static_cast<StatusDot *>(statusDot_)->setOn(status_.live());

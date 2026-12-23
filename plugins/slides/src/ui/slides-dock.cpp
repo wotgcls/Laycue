@@ -354,7 +354,7 @@ void SlidesDock::toggleShown()
 		}
 		const ScenePresence before = presenceOf(sourceName_);
 		if (!before.inProgramScene)
-			slides::addToLiveScene(sourceName_);
+			bringToLiveScene(sourceName_);
 		if (isNew || !before.inProgramScene)
 			tuckUnderWords(sourceName_, true); // a verse, a name or the logo stays on top of the slide
 	}
@@ -375,7 +375,7 @@ void SlidesDock::updateStatus()
 	if (sourceName_.empty()) {
 		presence_->setText(deck() ? lt("Laycue.Present.NoLayerYet") : QString());
 	} else {
-		presence_->setText(presenceText(presenceOf(sourceName_), live));
+		presence_->setText(presenceText(presenceOf(sourceName_), live, shown_));
 	}
 	presence_->setVisible(!presence_->text().isEmpty());
 	const bool onAir = shown_ && live;

@@ -42,7 +42,7 @@ Two cards in the style of broadcast graphics with a logo, tabs above and below t
   its own colours ("Tab above the bar", "Note tab") in the locale file.
 
 ## Cueing: the animation plays when the scene goes live
-A title is a source in a scene. When the operator presses **Show on air** while that scene is not on the program
+A title is a source in a scene. When the operator presses **Show on screen** while that scene is not on the program
 output yet (it is only in Preview in Studio Mode), the title is **cued**: it sits fully drawn in Preview so it can be
 checked and positioned, and its arrival animation plays when the scene goes live (Cut or Transition). Before this,
 the animation ran in Preview and was over by the time of the cut. If the scene is already live, or the title layer
@@ -106,7 +106,7 @@ Nothing appears on air by itself. Show and hide are explicit; "hide by itself" i
 ## Tickers, layer names and saving a service
 
 - **Tickers:** press Enter while typing the ticker text to start a new item. Items run one after another with a small accent diamond between them.
-- **Layer names:** when you press Show on air, a layer that still has its automatic name is renamed after the content, for example `ttl. Pastor David Ok…`. Layers you named yourself are never renamed.
+- **Layer names:** when you press Show on screen, a layer that still has its automatic name is renamed after the content, for example `ttl. Pastor David Ok…`. Layers you named yourself are never renamed.
 - **Save this service…** sits on the Queue tab. It saves the run order under a name you choose, and you can load it again later.
 - **New templates:** Coming Up, Event Date, Prayer Request, Welcome, Celebrate, Question and Hashtag Bar.
 

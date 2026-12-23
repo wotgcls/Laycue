@@ -4,14 +4,15 @@
 
 namespace laycue::ui {
 
-QString presenceText(const ScenePresence &presence, bool &live)
+QString presenceText(const ScenePresence &presence, bool &live, bool up)
 {
 	live = false;
 	if (presence.scenes.empty())
 		return lt("Laycue.Presence.Nowhere");
 	if (presence.inProgramScene && presence.shownInProgram) {
-		live = true;
-		return lt("Laycue.Presence.OnProgram").arg(QString::fromStdString(presence.programScene));
+		live = up;
+		return lt(up ? "Laycue.Presence.OnProgram" : "Laycue.Presence.Ready")
+			.arg(QString::fromStdString(presence.programScene));
 	}
 	if (presence.inProgramScene)
 		return lt("Laycue.Presence.EyeOff").arg(QString::fromStdString(presence.programScene));

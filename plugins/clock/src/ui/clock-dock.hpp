@@ -46,6 +46,7 @@ private:
 	void saveNow();
 	void refreshOptions();
 	void startPause();
+	void toggleShown();
 	void publishLook();
 	void reset();
 	void addLayer(bool everywhere);
@@ -70,6 +71,8 @@ private:
 	QLabel *statusLabel_ = nullptr;
 	Readout *readout_ = nullptr;
 	laycue::ui::ActionButton *startButton_ = nullptr;
+	laycue::ui::ActionButton *showButton_ = nullptr;
+	bool shown_ = false; // viewers can see the timer right now
 	laycue::ui::RowButton *optionsRow_ = nullptr;
 	QWidget *optionsBox_ = nullptr;
 	QLabel *entryHint_ = nullptr;

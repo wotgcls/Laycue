@@ -4,7 +4,7 @@ Read `PRD.md` first. It defines what we're building and why. This file defines h
 
 ## What Laycue is
 
-Laycue is a **pack of four native OBS plugins** that are installed separately and share a look (`plugins/common`): **Scenes** (layouts and overlay rules; the original product, described by `PRD.md`), **Titles** (native lower-third source, 20 templates, tickers) **Network** (bitrate recommender, live monitor, opt-in auto-adjust) and **Clock** (countdown, count-up and until-time timer, 8 designs). Read `docs/PACK.md` for the pack, `docs/titles.md`, `docs/network.md` and `docs/clock.md` for those three. Paths below that start with `src/` belong to Scenes, i.e. `plugins/scenes/src/`; the other plugins follow the same pattern (`core/` pure and tested, `obs/` talks to libobs, `ui/` Qt). Shared UI (controls, tokens, style, hotkey set) is in `plugins/common/src`. The rest of this file describes Scenes, the first plugin, unless it says otherwise.
+Laycue is a **pack of seven native OBS plugins** that are installed separately and share a look (`plugins/common`): **Scenes** (layouts and overlay rules; the original product, described by `PRD.md`), **Titles** (native lower-third source, 20 templates, tickers) **Network** (bitrate recommender, live monitor, opt-in auto-adjust) **Clock** (countdown, count-up and until-time timer, 8 designs), **Scripture**, **Lyrics** and **Slides** (PowerPoint, service theme, logo). In OBS the panels are called Names (Titles), Stream (Network), Timer (Clock), Bible (Scripture) and Songs (Lyrics). Read `docs/PACK.md` for the pack, `docs/titles.md`, `docs/network.md`, `docs/clock.md`, `docs/scripture.md`, `docs/lyrics.md`, `docs/slides.md` for the others, `docs/theme-packs.md` for looks and `docs/speaker-following.md` for the following camera. Paths below that start with `src/` belong to Scenes, i.e. `plugins/scenes/src/`; the other plugins follow the same pattern (`core/` pure and tested, `obs/` talks to libobs, `ui/` Qt). Shared UI (controls, tokens, style, hotkey set) is in `plugins/common/src`. The rest of this file describes Scenes, the first plugin, unless it says otherwise.
 
 Scenes is a layout and layer manager for OBS Studio, built as a **native OBS plugin** (C++17, libobs, OBS frontend API, Qt 6). It adds a **Laycue dock** (panel) to OBS and registers **OBS hotkeys**. It is not a browser dock and does not use obs-websocket. Never propose converting it into one unless explicitly asked.
 
@@ -168,6 +168,11 @@ Pure function. Input: "item X (source S) became visible in scene N", every group
 - **Never name a member `slots`, `signals` or `emit` in a header the UI includes**: Qt defines them as macros. Use `sources`, `shapes`.
 - **Laycue view hides OBS's central widget** (`QMainWindow::centralWidget()`), not a widget found by name: OBS's inner widget names differ between versions. It restores it on turning off and on exit.
 - **Hotkey callbacks run on OBS's hotkey thread**; post to the UI thread. Signals can fire on any thread too.
+
+- **Studio Mode puts a private copy of the scene on the air.** A change to the scene item only shows after the next transition; change `onAirCopy()` too (`common/src/obs/scene-presence.*`).
+- **`OBSData x = obs_data_create()` leaks** (it takes a second reference). Use `OBSDataAutoRelease` and return `.Get()`.
+- **Never read a picture back from the graphics card in the same pass that drew it**: it holds up OBS's rendering. Stage now, read on a later pass (`frame-grabber`, `subject-camera`).
+- **Saved looks and places are stored by position**: add new enum values at the end only.
 
 ## Coding rules
 

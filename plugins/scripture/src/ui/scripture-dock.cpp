@@ -471,6 +471,8 @@ void ScriptureDock::showVerse(const Reference &ref)
 	viewing_ = current_;
 	input_->setReference(current_); // the box shows what is on screen
 	push();
+	if (shown_)
+		bringToLiveScene(sourceName_);
 	rebuildVerses(); // the chapter, or just the "On screen" mark, moves
 	updateStatus();
 }
@@ -508,6 +510,8 @@ void ScriptureDock::toggleShown()
 	}
 	shown_ = !shown_;
 	push();
+	if (shown_)
+		bringToLiveScene(sourceName_);
 	rebuildVerses();
 	updateStatus();
 }
@@ -815,7 +819,7 @@ void ScriptureDock::updateStatus()
 	}
 	if (!sourceName_.empty()) {
 		bool live = false;
-		presence_->setText(presenceText(presenceOf(sourceName_), live));
+		presence_->setText(presenceText(presenceOf(sourceName_), live, shown_));
 		presence_->setStyleSheet(labelStyle(live ? color::next : color::textTertiary, presence_->font()));
 	} else {
 		const std::vector<std::string> existing = slides::sourcesOf(kSourceId);

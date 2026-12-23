@@ -1,6 +1,6 @@
 # The Laycue pack: product definition (v1.0)
 
-Six OBS plugins that are installed (and removed) separately. They share one look and feel and
+Seven OBS plugins that are installed (and removed) separately. They share one look and feel and
 nothing else at run time, so any one of them can be used alone.
 
 | Plugin | Job | Folder |
@@ -11,6 +11,9 @@ nothing else at run time, so any one of them can be used alone.
 | **Laycue Clock** | Countdowns and timers on screen, over video or on a background | `plugins/clock` (see `clock.md`) |
 | **Laycue Scripture** | Type a verse the EasyWorship way and show it; versions from XML files | `plugins/scripture` (see `scripture.md`) |
 | **Laycue Lyrics** | Type a song's name and show it two lines at a time; write, edit, import songs | `plugins/lyrics` (see `lyrics.md`) |
+| **Laycue Slides** | Import a PowerPoint or pictures and show the slides; service theme picture and church logo | `plugins/slides` (see `slides.md`) |
+
+The panels use everyday names: Titles is **Names**, Clock is **Timer**, Network is **Stream**, Scripture is **Bible**, Lyrics is **Songs**.
 
 ## What problem each one solves (and what OBS and others already do)
 
@@ -108,6 +111,13 @@ Updates (a "Check for updates" button in each plugin, published through a small 
 ## The Laycue menu
 
 Every plugin adds its own entry to a **Laycue** menu in OBS's menu bar (between Tools and Help): Clock, Network, Scenes, Titles. Click an entry to show or hide that panel; a tick means it is open. Whichever plugin loads first makes the menu, so with only some installed the menu shows only those. The code is `plugins/common/src/ui/laycue-menu.*`.
+
+## "Show" means viewers see it
+
+Pressing Show in Songs, Bible, Slides, Timer or Names puts the layer in the scene that is live, on top, if it is not there yet, and
+opens its eye icon. In Studio Mode OBS puts a private copy of the scene on the air; Laycue changes both, so nobody has to press
+Transition for a verse to appear. Names has one exception on purpose: a name layer waiting in Preview is cued and plays when its scene
+goes live. The code is `plugins/common/src/obs/scene-presence.*`.
 
 ## One idea of "overlay"
 
