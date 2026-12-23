@@ -319,9 +319,9 @@ void ClockDock::rebuild()
 		h->setContentsMargins(0, 0, 0, 0);
 		h->setSpacing(size::gapSmall);
 		auto *name = innerLabel(entry, lt("Laycue.Clock.StartsAt"), 11, 600, color::textTertiary);
-		name->setFixedWidth(96);
+		name->setFixedWidth(64);
 		name->setWordWrap(true);
-		h->addWidget(name, 0, Qt::AlignTop);
+		h->addWidget(name, 0, Qt::AlignVCenter);
 		auto nudge = [&](const QString &text, int delta) {
 			auto *b = new ActionButton(text, ActionButton::Kind::Secondary, entry);
 			connect(b, &QAbstractButton::clicked, this, [this, delta]() {
@@ -386,9 +386,9 @@ void ClockDock::rebuild()
 		h->setContentsMargins(0, 0, 0, 0);
 		h->setSpacing(size::gapSmall);
 		auto *name = innerLabel(entry, lt("Laycue.Clock.Duration"), 11, 600, color::textTertiary);
-		name->setFixedWidth(96);
+		name->setFixedWidth(64);
 		name->setWordWrap(true);
-		h->addWidget(name, 0, Qt::AlignTop);
+		h->addWidget(name, 0, Qt::AlignVCenter);
 		auto *edit = new QLineEdit(entry);
 		edit->setText(qs(settings_.duration));
 		edit->setPlaceholderText("05:00");
@@ -427,9 +427,9 @@ void ClockDock::rebuild()
 	lh->setContentsMargins(0, 0, 0, 0);
 	lh->setSpacing(size::gapSmall);
 	auto *lname = innerLabel(labelRow, lt("Laycue.Clock.Label"), 11, 600, color::textTertiary);
-	lname->setFixedWidth(96);
+	lname->setFixedWidth(64);
 	lname->setWordWrap(true);
-	lh->addWidget(lname, 0, Qt::AlignTop);
+	lh->addWidget(lname, 0, Qt::AlignVCenter);
 	auto *labelEdit = new QLineEdit(labelRow);
 	labelEdit->setText(qs(settings_.label));
 	labelEdit->setPlaceholderText(lt("Laycue.Clock.LabelPlaceholder"));

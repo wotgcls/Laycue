@@ -22,7 +22,7 @@ struct HistoryItem {
 };
 
 struct Settings {
-	std::string platform = "twitch";
+	std::string platform = "youtube";
 	int customMaxKbps = 8000; // the ceiling of the "Custom" platform
 	int audioKbps = 160;
 

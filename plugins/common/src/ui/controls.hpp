@@ -63,6 +63,7 @@ private:
 	int controlHeight() const;
 	int segmentAt(const QPoint &pos) const;
 	QRectF segmentRect(int index) const;
+	QFont labelFont() const; // a little smaller when the panel is narrow
 
 	QStringList labels_;
 	QList<bool> enabled_;

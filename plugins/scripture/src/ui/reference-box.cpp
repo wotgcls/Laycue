@@ -81,7 +81,7 @@ ReferenceBox::ReferenceBox(QWidget *parent) : QWidget(parent)
 	chapter_->setAlignment(Qt::AlignCenter);
 	verse_->setAlignment(Qt::AlignCenter);
 	chapter_->setFixedWidth(48); // three digits and a little air
-	verse_->setFixedWidth(84);   // "16-18" and "100-120" fit
+	verse_->setFixedWidth(72);   // "16-18" and "100-120" fit
 
 	// The book box is always wide enough for the longest book name, so the whole name stays in view.
 	int widest = 0;
@@ -89,7 +89,7 @@ ReferenceBox::ReferenceBox(QWidget *parent) : QWidget(parent)
 	for (const BookInfo &info : books())
 		widest = std::max(widest, fm.horizontalAdvance(QString::fromStdString(info.name)));
 	auto *bookArea = new QWidget(this);
-	bookArea->setMinimumWidth(widest + 24);
+	bookArea->setMinimumWidth(widest + 8);
 	auto *b = new QHBoxLayout(bookArea);
 	b->setContentsMargins(0, 0, 0, 0);
 	b->setSpacing(0);

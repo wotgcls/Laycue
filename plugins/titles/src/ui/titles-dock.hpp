@@ -66,6 +66,7 @@ private:
 
 	void buildUi();
 	QWidget *buildStage();
+	QWidget *buildFooter(); // Show on air, Hide and Add to the queue
 	QWidget *buildTabs();
 	void showTab(Tab tab);
 

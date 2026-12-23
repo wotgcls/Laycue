@@ -69,7 +69,7 @@ std::string ScriptureDock::phrase() const
 ScriptureDock::ScriptureDock(QWidget *parent) : QWidget(parent)
 {
 	setObjectName("LaycueScriptureDock");
-	setMinimumWidth(340);
+	setMinimumWidth(320);
 	// Left and Right step through the verses or lines while the panel has focus (text boxes keep them for typing).
 	setFocusPolicy(Qt::StrongFocus);
 	for (const auto &[key, direction] : {std::make_pair(Qt::Key_Right, 1), std::make_pair(Qt::Key_Left, -1)}) {

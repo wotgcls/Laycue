@@ -253,6 +253,7 @@ void TitlesDock::buildUi()
 	QWidget *stage = buildStage();
 	QWidget *tabs = buildTabs();
 	root->addWidget(stageSplitter(stage, tabs, home_), 1);
+	root->addWidget(buildFooter()); // always in reach, however small the panel
 	pages_->addWidget(home_);
 
 	toast_ = new QWidget(content_);
@@ -291,7 +292,7 @@ QWidget *TitlesDock::buildStage()
 	v->addWidget(preview_);
 
 	// Each field is one row, "label  [box]", so a small panel is not spent on a label above every box.
-	constexpr int kLabelWidth = 96;
+	constexpr int kLabelWidth = 84;
 	const auto field = [&](QWidget *&row, QLabel *&label, const QString &name,
 			       std::initializer_list<QWidget *> boxes) {
 		row = new QWidget(stage);
@@ -301,7 +302,7 @@ QWidget *TitlesDock::buildStage()
 		label = makeLabel(row, name, 11, 600, color::textTertiary);
 		label->setFixedWidth(kLabelWidth);
 		label->setWordWrap(true); // a long field name takes two lines rather than being cut off
-		h->addWidget(label, 0, Qt::AlignTop);
+		h->addWidget(label, 0, Qt::AlignVCenter);
 		for (QWidget *box : boxes)
 			h->addWidget(box, 1);
 		v->addWidget(row);
@@ -475,6 +476,15 @@ QWidget *TitlesDock::buildStage()
 	ov->addWidget(holdBox_);
 	v->addWidget(optionsBox_);
 
+	return stage;
+}
+
+QWidget *TitlesDock::buildFooter()
+{
+	auto *stage = new QWidget(home_);
+	auto *v = new QVBoxLayout(stage);
+	v->setContentsMargins(size::shadowMargin, 4, size::shadowMargin, 6);
+	v->setSpacing(size::gapSmall);
 	auto *row = new QHBoxLayout();
 	row->setSpacing(size::gapSmall);
 	primary_ = new ActionButton(lt("Laycue.Titles.ShowOnAir"), ActionButton::Kind::Primary, stage);

@@ -120,7 +120,7 @@ QSize Segmented::sizeHint() const
 
 QSize Segmented::minimumSizeHint() const
 {
-	return {sizeHint().width() * 3 / 4, controlHeight()};
+	return {std::min(sizeHint().width() * 3 / 4, 200), controlHeight()};
 }
 
 int Segmented::controlHeight() const
@@ -131,8 +131,36 @@ int Segmented::controlHeight() const
 QRectF Segmented::segmentRect(int index) const
 {
 	const QRectF track = QRectF(rect()).adjusted(2, 2, -2, -2);
-	const qreal each = track.width() / std::max(1, static_cast<int>(labels_.size()));
-	return QRectF(track.left() + each * index, track.top(), each, track.height());
+	const int count = std::max(1, static_cast<int>(labels_.size()));
+	const qreal each = track.width() / count;
+	const QFontMetricsF metrics(labelFont());
+	qreal widest = 0, total = 0, before = 0;
+	for (int i = 0; i < labels_.size(); ++i) {
+		const qreal w = metrics.horizontalAdvance(labels_[i]);
+		widest = std::max(widest, w);
+		total += w;
+		if (i < index)
+			before += w;
+	}
+	if (widest + 8 <= each || index >= labels_.size())
+		return QRectF(track.left() + each * index, track.top(), each, track.height());
+	// A long word next to short ones in a narrow panel: each gets the room it needs, and the rest is shared.
+	const qreal spare = (track.width() - total) / count;
+	return QRectF(track.left() + before + spare * index, track.top(),
+		      metrics.horizontalAdvance(labels_[index]) + spare, track.height());
+}
+
+QFont Segmented::labelFont() const
+{
+	for (int size = 12; size > 9; --size) {
+		const QFontMetricsF metrics(uiFont(size, 600));
+		qreal total = 4;
+		for (const QString &label : labels_)
+			total += metrics.horizontalAdvance(label) + 8;
+		if (total <= width())
+			return uiFont(size, 600);
+	}
+	return uiFont(9, 600);
 }
 
 int Segmented::segmentAt(const QPoint &pos) const
@@ -175,7 +203,7 @@ void Segmented::paintEvent(QPaintEvent *)
 			p.drawRoundedRect(seg, radius - 2, radius - 2);
 		}
 		p.setPen(!enabled_[i] ? color::textDisabled : on ? color::cream : color::textTertiary);
-		p.setFont(uiFont(12, 600));
+		p.setFont(labelFont());
 		p.drawText(seg, Qt::AlignCenter, labels_[i]);
 	}
 
