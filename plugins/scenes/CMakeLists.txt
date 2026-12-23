@@ -40,6 +40,8 @@ laycue_add_plugin(
     src/obs/source-facts.hpp
     src/obs/pushback-scene.cpp
     src/obs/layout-scene.cpp
+    src/obs/moving-backdrop.cpp
+    src/obs/moving-backdrop.hpp
     src/obs/subject-camera.cpp
     src/obs/subject-camera.hpp
     src/obs/scene-util.cpp

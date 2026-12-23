@@ -165,6 +165,8 @@ OBSData configToData(const Config &config)
 			obs_data_set_string(item, "background", l.background.c_str());
 			obs_data_set_int(item, "backdrop", int(l.backdrop));
 			obs_data_set_string(item, "backdropPicture", l.backdropPicture.c_str());
+			obs_data_set_bool(item, "animated", l.animated);
+			obs_data_set_int(item, "frameVersion", l.frameVersion);
 			obs_data_set_string(item, "bibleLook", l.bibleLook.c_str());
 			obs_data_set_string(item, "framePath", l.framePath.c_str());
 			obs_data_set_string(item, "metal", l.metal.c_str());
@@ -314,6 +316,8 @@ Config configFromData(obs_data_t *data)
 			l.backdropPicture = getString(item, "backdropPicture");
 			if (l.backdropPicture.empty() && l.backdrop == Backdrop::Picture)
 				l.backdropPicture = l.background; // saved before there was a choice
+			l.animated = obs_data_get_bool(item, "animated");
+			l.frameVersion = int(obs_data_get_int(item, "frameVersion"));
 			l.bibleLook = getString(item, "bibleLook");
 			l.framePath = getString(item, "framePath");
 			l.metal = getString(item, "metal");

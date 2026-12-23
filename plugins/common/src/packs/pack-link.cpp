@@ -16,6 +16,9 @@ namespace laycue::packs {
 namespace {
 
 constexpr const char *kProperty = "laycueThemePack";
+constexpr const char *kParts = "laycueThemeParts"; // which panels the pack is for
+constexpr const char *kBefore = "laycueLookBefore";
+constexpr const char *kBeforeParts = "laycueLookBeforeParts";
 constexpr const char *kLookPrefix = "laycueLook_";
 
 QWidget *mainWindow()
@@ -25,7 +28,10 @@ QWidget *mainWindow()
 
 class Listener : public QObject {
 public:
-	Listener(QObject *parent, std::function<void(const ThemePack &)> use) : QObject(parent), use_(std::move(use))
+	Listener(QObject *parent, const char *part, std::function<void(const ThemePack &)> use)
+		: QObject(parent),
+		  part_(QString::fromLatin1(part)),
+		  use_(std::move(use))
 	{
 		if (QWidget *window = mainWindow())
 			window->installEventFilter(this);
@@ -40,7 +46,8 @@ protected:
 				ThemePack pack;
 				QString error;
 				const QByteArray json = object->property(kProperty).toByteArray();
-				if (!json.isEmpty() && fromJson(json, QString(), pack, error))
+				if (!json.isEmpty() && object->property(kParts).toStringList().contains(part_) &&
+				    fromJson(json, QString(), pack, error))
 					use_(pack);
 			} catch (...) {
 				blog(LOG_ERROR, "Laycue: a panel could not take on the theme pack");
@@ -50,6 +57,7 @@ protected:
 	}
 
 private:
+	QString part_;
 	std::function<void(const ThemePack &)> use_;
 };
 
@@ -85,17 +93,62 @@ private:
 
 } // namespace
 
-void applyPack(const ThemePack &pack)
+namespace {
+void dress(const QByteArray &json, const QStringList &parts)
 {
 	if (QWidget *window = mainWindow()) {
+		window->setProperty(kParts, parts);
 		window->setProperty(kProperty, QByteArray()); // so choosing the same pack again is heard too
-		window->setProperty(kProperty, toJson(pack, false));
+		window->setProperty(kProperty, json);
+	}
+}
+} // namespace
+
+QStringList allParts()
+{
+	return {QStringLiteral("scripture"), QStringLiteral("lyrics"), QStringLiteral("title"),
+		QStringLiteral("clock")};
+}
+
+void rememberLook(const QStringList &parts)
+{
+	if (QWidget *window = mainWindow()) {
+		window->setProperty(kBefore, toJson(currentLook(), false));
+		window->setProperty(kBeforeParts, parts);
 	}
 }
 
-void onPackApplied(QObject *parent, std::function<void(const ThemePack &)> use)
+void applyPack(const ThemePack &pack, const QStringList &parts)
 {
-	new Listener(parent, std::move(use));
+	rememberLook(parts);
+	dress(toJson(pack, false), parts);
+}
+
+void dressParts(const ThemePack &pack, const QStringList &parts)
+{
+	dress(toJson(pack, false), parts);
+}
+
+bool canUndoPack()
+{
+	QWidget *window = mainWindow();
+	return window && !window->property(kBefore).toByteArray().isEmpty();
+}
+
+void undoPack()
+{
+	if (!canUndoPack())
+		return;
+	QWidget *window = mainWindow();
+	const QByteArray json = window->property(kBefore).toByteArray();
+	const QStringList parts = window->property(kBeforeParts).toStringList();
+	window->setProperty(kBefore, QByteArray());
+	dress(json, parts);
+}
+
+void onPackApplied(QObject *parent, const char *part, std::function<void(const ThemePack &)> use)
+{
+	new Listener(parent, part, std::move(use));
 }
 
 void onLookPublished(QObject *parent, const char *what, std::function<void()> heard)

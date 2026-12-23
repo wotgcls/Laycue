@@ -38,6 +38,7 @@ add_executable(
   test-lyrics.cpp
   test-slides.cpp
   test-packs.cpp
+  test-colour-theme.cpp
   test-present.cpp
   test-track.cpp
   "${LAYCUE_SRC}/core/cue-state.cpp"
@@ -53,6 +54,7 @@ add_executable(
   "${COMMON_SRC}/core/update-info.cpp"
   "${COMMON_SRC}/core/xml-lite.cpp"
   "${COMMON_SRC}/slides/slide-style.cpp"
+  "${COMMON_SRC}/packs/colour-theme.cpp"
   "${COMMON_SRC}/packs/theme-pack.cpp"
   "${SCRIPTURE_SRC}/core/templates.cpp"
   "${LYRICS_SRC}/core/templates.cpp"
@@ -72,6 +74,7 @@ add_executable(
   "${NETWORK_SRC}/core/adaptive.cpp"
   "${NETWORK_SRC}/core/report.cpp"
   "${NETWORK_SRC}/core/network-settings.cpp"
+  "${TITLES_SRC}/core/recolour.cpp"
   "${TITLES_SRC}/core/easing.cpp"
   "${TITLES_SRC}/core/qr.cpp"
   "${TITLES_SRC}/core/library.cpp"

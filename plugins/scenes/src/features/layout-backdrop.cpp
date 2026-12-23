@@ -137,14 +137,17 @@ bool drawLayoutPictures(Layout &layout)
 		if (layout.backdrop == Backdrop::Blurred)
 			picture = slides::softPicture(picture, QSize(w, h));
 	}
-	if (picture.isNull())
+	// The operator's picture can have been moved or deleted since: its frames still fit, in the metal picked before.
+	const bool lost = picture.isNull() && !layout.metal.empty() && layout.backdrop == Backdrop::Picture;
+	if (picture.isNull() && !lost)
 		return false;
 	if (layout.backdrop != Backdrop::Picture) {
 		background = framePath.substr(0, framePath.size() - 4) + "-back.png";
-		if (!save(picture, background))
+		// Small is plenty for a blurred picture that OBS keeps redrawing, and quick to load on the air.
+		if (!save(layout.animated ? picture.scaledToWidth(480, Qt::SmoothTransformation) : picture, background))
 			return false;
 	}
-	const Metal metal = metalFor(picture);
+	const Metal metal = lost ? (layout.metal == "silver" ? Metal::Silver : Metal::Gold) : metalFor(picture);
 	if (!renderFramePicture(framePath, w, h, framedParts(layout, *shape, canvas),
 				frameThickness(canvas.w, canvas.h), metal))
 		return false;
@@ -152,21 +155,31 @@ bool drawLayoutPictures(Layout &layout)
 	layout.framePath = framePath;
 	layout.metal = metal == Metal::Silver ? "silver" : "gold";
 	layout.bibleLook = look;
+	layout.frameVersion = kFrameVersion;
 	return true;
 }
 
-void refreshBibleBackdrops(App &app)
+void refreshLayoutPictures(App &app)
 {
-	if (!packs::isPublished("scripture"))
-		return; // the Bible panel isn't here (yet): the pictures stay as they are
-	const std::string key = lookKey();
+	const bool bible =
+		packs::isPublished("scripture"); // until the Bible panel is here its pictures stay as they are
+	const std::string key = bible ? lookKey() : std::string();
 	std::vector<Layout> changed;
 	for (const Layout &layout : app.config().layouts) {
-		if (layout.backdrop != Backdrop::Bible || (layout.bibleLook == key && filesExist(layout)))
+		if (layout.background.empty())
 			continue;
+		const bool newFrames = layout.frameVersion != kFrameVersion;
+		if (layout.backdrop == Backdrop::Bible) {
+			if (!bible || (layout.bibleLook == key && filesExist(layout) && !newFrames))
+				continue;
+		} else if (!newFrames) {
+			continue;
+		}
 		Layout fresh = layout;
 		if (drawLayoutPictures(fresh)) {
 			showLayoutPictures(fresh);
+			if (newFrames)
+				fitLayout(fresh); // the space around the parts changed with them
 			changed.push_back(fresh);
 		} else {
 			obs_log(LOG_WARNING, "Could not redraw the background of layout '%s'", layout.name.c_str());

@@ -2,6 +2,7 @@
 
 #include "packs/pack-file.hpp"
 #include "packs/pack-link.hpp"
+#include "packs/theme-bar.hpp"
 #include "slides/slide-preview.hpp"
 #include "slides/slide-render.hpp"
 #include "ui/controls.hpp"
@@ -82,6 +83,11 @@ PackWindow::PackWindow(QWidget *parent) : QDialog(parent), catalog_(this)
 	add("Laycue.Packs.Open", &PackWindow::openFile);
 	add("Laycue.Packs.SaveMine", &PackWindow::saveMine);
 	v->addLayout(top);
+
+	bar_ = new ThemeBar("", content);
+	connect(bar_, &ThemeBar::changed, this,
+		[this](const QString &what) { say(lt("Laycue.Packs.InUse").arg(what)); });
+	v->addWidget(bar_);
 
 	gallery_ = new LookGallery(250, 8.0 / 9.0);
 	connect(gallery_, &LookGallery::chosen, this, &PackWindow::selectionChanged);
@@ -190,7 +196,7 @@ void PackWindow::use()
 	}
 	if (const ThemePack *pack = selected()) {
 		const ThemePack chosen = *pack;
-		applyPack(chosen);
+		bar_->apply(chosen);
 		say(lt("Laycue.Packs.InUse").arg(QString::fromStdString(chosen.name)));
 	}
 }

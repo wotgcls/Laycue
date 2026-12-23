@@ -186,7 +186,7 @@ LaycueDock::LaycueDock(App &app, QWidget *parent) : QWidget(parent), app_(app), 
 	backdropTimer_.setInterval(500);
 	connect(&backdropTimer_, &QTimer::timeout, this, [this]() {
 		if (obsReady_ && !shuttingDown_)
-			refreshBibleBackdrops(app_);
+			refreshLayoutPictures(app_);
 	});
 	packs::onLookPublished(this, "scripture", [this]() { backdropTimer_.start(); });
 

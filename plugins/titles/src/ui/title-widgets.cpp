@@ -113,6 +113,7 @@ void TitlePreview::tick()
 	const double dt = std::min(0.1, double(now - lastMs_) / 1000.0);
 	lastMs_ = now;
 	clock_.advance(dt);
+	lifeSeconds_ = clock_.animating() ? 0.0 : lifeSeconds_ + dt;
 	if (isContinuous(tpl_) && clock_.visible())
 		ticker_.advance(dt);
 	if (!clock_.visible()) {
@@ -163,6 +164,18 @@ void TitlePreview::paintEvent(QPaintEvent *)
 		const RenderedTitle r = renderTitle(*fonts, req);
 		if (!r.image.isNull())
 			p.drawImage(area.left() + r.x, area.top() + r.y, r.image);
+		if (!r.image.isNull() && playing_ && !clock_.animating() && !isContinuous(tpl_)) {
+			if (still_ != r.image) { // new words or colours
+				still_ = r.image;
+				const Rgba accent = useBrand_ ? brand_ : tpl_.palette.accent;
+				const Rgba words = tpl_.palette.text;
+				living_.prepare(still_, tpl_.life, QColor(accent.r, accent.g, accent.b),
+						QColor(words.r, words.g, words.b));
+			}
+			if (!living_.empty())
+				p.drawImage(QRectF(living_.box()).translated(area.left() + r.x, area.top() + r.y),
+					    living_.frame(lifeSeconds_));
+		}
 	}
 
 	p.setClipping(false);

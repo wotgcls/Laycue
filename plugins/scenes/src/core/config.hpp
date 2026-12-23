@@ -69,7 +69,9 @@ struct Layout {
 	int follow = -1; // the part whose camera keeps the speaker in the middle; -1 = none
 	// An optional background picture. With one, each slot gets a gold or silver frame picked to suit it.
 	Backdrop backdrop = Backdrop::Picture;
+	bool animated = false;       // the background moves slowly
 	std::string backdropPicture; // the operator's own picture; empty = none
+	int frameVersion = 0;        // the frame sizes it was drawn with (kFrameVersion)
 	std::string bibleLook;       // the Bible look the background was made from, to notice a change
 	std::string background;      // the picture in the scene (the operator's, or one Laycue drew); empty = none
 	std::string framePath;       // the frame picture Laycue drew for this layout

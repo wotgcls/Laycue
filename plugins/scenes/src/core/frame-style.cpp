@@ -60,12 +60,12 @@ MetalTones metalTones(Metal metal)
 
 double frameGap(double w, double h)
 {
-	return std::round(std::min(w, h) * 0.045);
+	return std::round(std::min(w, h) * 0.036);
 }
 
 double frameThickness(double w, double h)
 {
-	return std::max(2.0, std::round(std::min(w, h) * 0.017));
+	return std::max(2.0, std::round(std::min(w, h) * 0.008));
 }
 
 } // namespace laycue

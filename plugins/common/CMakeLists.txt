@@ -12,14 +12,22 @@ target_sources(
     src/core/update-info.hpp
     src/hotkey-set.cpp
     src/hotkey-set.hpp
+    src/motion/life.hpp
+    src/motion/living.cpp
+    src/motion/living.hpp
     src/net/http.cpp
     src/net/http.hpp
+    src/obs/picture-layer.hpp
     src/obs/scene-presence.cpp
     src/obs/scene-presence.hpp
     src/ui/alarm.cpp
     src/ui/alarm.hpp
     src/ui/brand-mark.cpp
     src/ui/brand-mark.hpp
+    src/packs/colour-theme.cpp
+    src/packs/colour-theme.hpp
+    src/packs/theme-bar.cpp
+    src/packs/theme-bar.hpp
     src/packs/pack-catalog.cpp
     src/packs/pack-catalog.hpp
     src/packs/pack-file.cpp

@@ -886,6 +886,24 @@ std::vector<TitleTemplate> buildAll()
 		all.push_back(t);
 	}
 
+	// Some designs stay alive while they are up; the others keep still, so there is a choice of both.
+	using motion::Life;
+	const std::map<std::string, Life> lives = {
+		{"clean-bar", Life::Light},       {"accent-edge", Life::Light},   {"split-blocks", Life::Light},
+		{"underline", Life::Light},       {"corner-tag", Life::Light},    {"guest-minister", Life::Light},
+		{"modern-pill", Life::Light},     {"modern-badge", Life::Light},  {"modern-stack", Life::Light},
+		{"name-edge-line", Life::Light},  {"name-bracket", Life::Light},  {"name-blue-slant", Life::Light},
+		{"name-lime-slant", Life::Light}, {"network-name", Life::Light},  {"ribbed-name", Life::Light},
+		{"session-chip", Life::Light},    {"news-bar", Life::Light},      {"coming-up", Life::Light},
+		{"giving", Life::Light},          {"breaking", Life::Light},      {"pop-card", Life::Glow},
+		{"event-band", Life::Glow},       {"glass-bar", Life::Glow},      {"angular-logo", Life::Glow},
+		{"speaker-wall", Life::Glow},     {"prayer-request", Life::Glow}, {"welcome", Life::Glow},
+		{"celebrate", Life::Sparkle},     {"series-title", Life::Sparkle}};
+	for (TitleTemplate &t : all) {
+		const auto found = lives.find(t.id);
+		if (found != lives.end())
+			t.life = found->second;
+	}
 	return all;
 }
 
@@ -1102,6 +1120,8 @@ TitleTemplate resolve(const TitleTemplate &base, const Overrides &o)
 		t.holdSeconds = o.holdSeconds;
 	if (o.hasSpeed && t.tickerSpeed > 0.0)
 		t.tickerSpeed = o.tickerSpeed;
+	if (o.hasLife)
+		t.life = o.life;
 	return t;
 }
 
@@ -1138,6 +1158,8 @@ std::map<std::string, std::string> toMap(const Overrides &o)
 		m["hold"] = fmtDouble(o.holdSeconds);
 	if (o.hasSpeed)
 		m["speed"] = fmtDouble(o.tickerSpeed);
+	if (o.hasLife)
+		m["life"] = motion::lifeName(o.life);
 	return m;
 }
 
@@ -1186,6 +1208,8 @@ Overrides fromMap(const std::map<std::string, std::string> &values)
 		o.hasSpeed = true;
 		o.tickerSpeed = parseDouble(*v, 0.0);
 	}
+	if (const auto *v = get("life"))
+		o.hasLife = motion::lifeFromName(*v, o.life) && o.life != motion::Life::Auto;
 	sanitize(o);
 	return o;
 }

@@ -1,6 +1,8 @@
 #include "ui/titles-dock.hpp"
 
+#include "core/recolour.hpp"
 #include "packs/pack-link.hpp"
+#include "packs/theme-bar.hpp"
 #include "obs/title-source.hpp"
 #include "render/font-set.hpp"
 #include "store/library-io.hpp"
@@ -169,7 +171,7 @@ TitlesDock::TitlesDock(QWidget *parent) : QWidget(parent)
 	toastTimer_.setInterval(kToastMs);
 	connect(&toastTimer_, &QTimer::timeout, this, [this]() { toast_->hide(); });
 	pollTimer_.start();
-	packs::onPackApplied(this, [this](const packs::ThemePack &pack) { usePack(pack); });
+	packs::onPackApplied(this, "title", [this](const packs::ThemePack &pack) { usePack(pack); });
 	publishStyle();
 }
 
@@ -178,8 +180,18 @@ TitlesDock::TitlesDock(QWidget *parent) : QWidget(parent)
 void TitlesDock::usePack(const packs::ThemePack &pack)
 {
 	Overrides look = fromMap(pack.title);
-	if (!findTemplate(look.baseId))
+	const TitleTemplate *base = findTemplate(look.baseId);
+	if (!base)
 		return;
+	const auto tint = pack.title.find(packs::kTint);
+	packs::ColourTheme theme;
+	if (tint != pack.title.end() && packs::themeFromText(tint->second, theme)) { // a colour theme for this design
+		look.palette = recolour(resolve(*base, look).palette, theme);
+		look.hasPanel = look.hasAccent = look.hasText = look.hasSubtext = true;
+		look.hasShape2 = base->usesShape2;
+		look.hasShape3 = base->usesShape3;
+		look.hasInk = base->usesInk;
+	}
 	look.name = lt("Laycue.Titles.PackStyle").toStdString();
 	if (!saveCustom(library_, look)) {
 		toast(lt("Laycue.Titles.PackNoRoom"));
@@ -544,6 +556,7 @@ QWidget *TitlesDock::buildTabs()
 	connect(categoryRow_, &RowButton::clicked, this, &TitlesDock::pickCategory);
 	t->addWidget(categoryRow_);
 	refreshCategory();
+	t->addWidget(new packs::ThemeBar("title", templatesTab_));
 	gridHost_ = new QWidget(templatesTab_);
 	grid_ = new QGridLayout(gridHost_);
 	grid_->setContentsMargins(0, 2, 0, 2);

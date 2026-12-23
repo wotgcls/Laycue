@@ -5,6 +5,7 @@
 
 #include "core/ticker.hpp"
 #include "core/title-clock.hpp"
+#include "motion/living.hpp"
 #include "render/title-renderer.hpp"
 
 #include <QAbstractButton>
@@ -60,6 +61,9 @@ private:
 	QTimer timer_;
 	QElapsedTimer elapsed_;
 	qint64 lastMs_ = 0;
+	motion::Living living_; // what moves on the bar while it is up
+	QImage still_;          // the picture living_ was made for
+	double lifeSeconds_ = 0.0;
 };
 
 // One template in the gallery: its picture, its name, and a ring when it is the chosen one.

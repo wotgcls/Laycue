@@ -219,6 +219,10 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 	backgroundPicture_ = new QLabel(card);
 	backgroundPicture_->setFixedSize(160, 90);
 	c->addWidget(backgroundPicture_);
+	movingSeg_ = new Segmented(card);
+	movingSeg_->setItems({lt("Laycue.Layout.Still"), lt("Laycue.Layout.Animated")});
+	movingSeg_->setAccessibleName(lt("Laycue.Layout.Background"));
+	c->addWidget(movingSeg_);
 	backgroundLabel_ = innerLabel(card, QString(), 11, 400, color::textTertiary);
 	backgroundLabel_->setWordWrap(true);
 	c->addWidget(backgroundLabel_);
@@ -261,6 +265,7 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 		nameEdit_->setText(QString::fromStdString(existing_.name));
 		settingName_ = false;
 		background_ = existing_.backdropPicture;
+		movingSeg_->setCurrent(existing_.animated ? 1 : 0);
 		blurSwitch_->setOn(existing_.backdrop == Backdrop::Blurred);
 		backgroundSeg_->setCurrent(existing_.backdrop == Backdrop::Bible ? kBible
 					   : background_.empty()                 ? kNone
@@ -443,6 +448,7 @@ void NewLayoutPage::showBackground()
 {
 	const int kind = backgroundSeg_->current();
 	backgroundRow_->setVisible(kind == kPicture);
+	movingSeg_->setVisible(kind != kNone);
 	QImage picture;
 	if (kind == kBible) {
 		picture = bibleBackdrop(320, 180);
@@ -517,6 +523,7 @@ void NewLayoutPage::create()
 	layout.backdrop = kind == kBible             ? Backdrop::Bible
 			  : blurSwitch_->isChecked() ? Backdrop::Blurred
 						     : Backdrop::Picture;
+	layout.animated = kind != kNone && movingSeg_->current() == 1;
 	layout.backdropPicture = kind == kPicture ? background_ : std::string();
 	if (!drawLayoutPictures(layout)) {
 		errorLabel_->setText(lt("Laycue.Layout.BackgroundFailed"));

@@ -2,6 +2,8 @@
 // Each plugin has its own templates (starting styles) and the operator can change any of them. Pure C++17.
 #pragma once
 
+#include "motion/life.hpp"
+
 #include <cstdint>
 #include <string>
 
@@ -116,8 +118,9 @@ struct SlideStyle {
 	int line = int(AccentLine::Flat);
 	int texture = int(Texture::None);
 	int direction = int(Direction::Diagonal);
-	std::string label; // the word on the tab or heading strip ("SCRIPTURE"); empty = no tab
-	std::string badge; // a logo picture for the round badge; empty = a small cross
+	int life = int(motion::Life::Auto); // what keeps moving on the bar while it is up
+	std::string label;                  // the word on the tab or heading strip ("SCRIPTURE"); empty = no tab
+	std::string badge;                  // a logo picture for the round badge; empty = a small cross
 
 	bool operator==(const SlideStyle &o) const
 	{
@@ -125,7 +128,7 @@ struct SlideStyle {
 		       color3 == o.color3 && picture == o.picture && text == o.text && accent == o.accent &&
 		       textCase == o.textCase && sizePercent == o.sizePercent && align == o.align && font == o.font &&
 		       decor == o.decor && transition == o.transition && line == o.line && texture == o.texture &&
-		       direction == o.direction && label == o.label && badge == o.badge;
+		       direction == o.direction && life == o.life && label == o.label && badge == o.badge;
 	}
 	bool operator!=(const SlideStyle &o) const { return !(*this == o); }
 };
@@ -135,6 +138,9 @@ void sanitize(SlideStyle &style);
 
 // The background part of a style (fill, colours, picture), for "use the Scripture background" in Lyrics.
 void copyBackground(const SlideStyle &from, SlideStyle &to);
+
+// What moves on this slide: the operator's choice, or what suits its texture (falling snow, glinting gold...).
+motion::Life lifeOf(const SlideStyle &style);
 
 // Whether the slide has anything that moves while it is up (a looping picture or the moving colours), so it has to be
 // redrawn while on screen.

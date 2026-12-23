@@ -13,6 +13,9 @@
 namespace laycue::ui {
 class LookGallery;
 } // namespace laycue::ui
+namespace laycue::packs {
+class ThemeBar;
+} // namespace laycue::packs
 
 namespace laycue::slides {
 
@@ -46,6 +49,7 @@ private:
 	std::vector<SlideStyle> styles_;
 	std::vector<packs::ThemePack> packs_;
 	ui::LookGallery *gallery_ = nullptr;
+	packs::ThemeBar *bar_ = nullptr; // colours, Randomize and which parts change
 };
 
 } // namespace laycue::slides

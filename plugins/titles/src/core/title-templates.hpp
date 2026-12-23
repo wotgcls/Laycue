@@ -2,6 +2,8 @@
 // libobs, no Qt. The renderer (render/) turns a template plus text into pixels.
 #pragma once
 
+#include "motion/life.hpp"
+
 #include <cstdint>
 #include <map>
 #include <string>
@@ -88,6 +90,7 @@ struct TitleTemplate {
 	bool usesShape2 = false;    // the colour pickers offer the extra colours below
 	bool usesShape3 = false;
 	bool usesInk = false;
+	motion::Life life = motion::Life::Off; // what keeps moving on the bar while it is up
 };
 
 // Titles that need a new picture every frame while on air: tickers scroll, live lights pulse. The renderer
@@ -165,6 +168,8 @@ struct Overrides {
 	double holdSeconds = 0.0;
 	bool hasSpeed = false;
 	double tickerSpeed = 0.0;
+	bool hasLife = false;
+	motion::Life life = motion::Life::Off;
 };
 
 // The base template with the overrides applied. Null `base` gives the first built-in template.

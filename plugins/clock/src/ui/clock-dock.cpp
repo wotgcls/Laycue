@@ -1,6 +1,7 @@
 #include "ui/clock-dock.hpp"
 
 #include "packs/pack-link.hpp"
+#include "packs/theme-bar.hpp"
 #include "core/clock-core.hpp"
 #include "render/clock-renderer.hpp"
 #include "store/clock-io.hpp"
@@ -133,7 +134,7 @@ ClockDock::ClockDock(QWidget *parent) : QWidget(parent)
 	});
 	poll();
 	pollTimer_.start();
-	packs::onPackApplied(this, [this](const packs::ThemePack &pack) {
+	packs::onPackApplied(this, "clock", [this](const packs::ThemePack &pack) {
 		if (settings_.design != pack.clock.design) { // a new design comes with the place it was made for
 			const DesignDefaults def = defaultsFor(Design(pack.clock.design));
 			settings_.background = int(def.background);
@@ -475,6 +476,7 @@ void ClockDock::rebuild()
 	design->setOpen(true);
 	connect(design, &RowButton::clicked, this, &ClockDock::pickDesign);
 	ov->addWidget(design);
+	ov->addWidget(new packs::ThemeBar("clock", optionsBox_));
 
 	ov->addWidget(innerLabel(optionsBox_, lt("Laycue.Clock.Background"), 11, 600, color::textTertiary));
 	auto *bg = new Segmented(optionsBox_);

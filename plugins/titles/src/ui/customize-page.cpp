@@ -358,6 +358,20 @@ void CustomizePage::rebuild()
 			refreshPreview();
 		});
 		v->addWidget(out);
+		if (!isContinuous(t)) { // those always move already
+			v->addWidget(innerLabel(controls_, lt("Laycue.Life"), 12, 600, color::textSecondary));
+			auto *life = new Segmented(controls_);
+			life->setItems({lt("Laycue.Life.Off"), lt("Laycue.Life.Light"), lt("Laycue.Life.Glow"),
+					lt("Laycue.Life.Sparkle"), lt("Laycue.Life.Snow")});
+			life->setCurrent(std::max(0, int(t.life) - 1)); // the names are in the order of motion::Life
+			connect(life, &Segmented::changed, this, [this](int i) {
+				o_.hasLife = true;
+				o_.life = motion::Life(i + 1);
+				refreshPreview();
+				preview_->play();
+			});
+			v->addWidget(life);
+		}
 	}
 
 	// Shape and timing.

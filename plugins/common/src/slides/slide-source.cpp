@@ -1,5 +1,7 @@
 #include "slides/slide-source.hpp"
 
+#include "motion/living.hpp"
+#include "obs/picture-layer.hpp"
 #include "slides/slide-render.hpp"
 #include "slides/slide-style-io.hpp"
 
@@ -29,55 +31,6 @@ struct Content {
 	bool operator!=(const Content &o) const { return !(*this == o); }
 };
 
-// A picture drawn over part of the canvas: `frame` is stretched over `box`.
-struct Layer {
-	QImage frame;
-	QRect box;
-	bool upload = false;
-	gs_texture_t *texture = nullptr;
-	uint32_t textureW = 0, textureH = 0;
-
-	void set(const QImage &image, const QRect &where)
-	{
-		frame = image.isNull() ? QImage() : image.convertToFormat(QImage::Format_RGBA8888);
-		box = where;
-		upload = true;
-	}
-	void clear() { frame = QImage(); }
-	// Graphics thread only.
-	void draw(gs_eparam_t *image)
-	{
-		if (frame.isNull() || box.isEmpty())
-			return;
-		const uint32_t w = uint32_t(frame.width()), h = uint32_t(frame.height());
-		if (!texture || textureW != w || textureH != h) {
-			if (texture)
-				gs_texture_destroy(texture);
-			const uint8_t *bits = frame.constBits();
-			texture = gs_texture_create(w, h, GS_RGBA, 1, &bits, GS_DYNAMIC);
-			textureW = w;
-			textureH = h;
-			upload = false;
-		} else if (upload) {
-			gs_texture_set_image(texture, frame.constBits(), uint32_t(frame.bytesPerLine()), false);
-			upload = false;
-		}
-		if (!texture)
-			return;
-		gs_matrix_push();
-		gs_matrix_translate3f(float(box.x()), float(box.y()), 0.0f);
-		gs_effect_set_texture(image, texture);
-		gs_draw_sprite(texture, 0, uint32_t(box.width()), uint32_t(box.height()));
-		gs_matrix_pop();
-	}
-	void destroy()
-	{
-		if (texture)
-			gs_texture_destroy(texture);
-		texture = nullptr;
-	}
-};
-
 struct SlideSource {
 	obs_source_t *source = nullptr;
 	std::mutex mutex;
@@ -97,9 +50,11 @@ struct SlideSource {
 	uint32_t canvasW = 1920, canvasH = 1080;
 	// What moves while the words are up, each its own picture and texture, redrawn 30 times a second: the
 	// moving colours under the slide, the looping picture beside the words, and the sweeping light on the line.
-	Layer backdrop;
-	Layer decor;
-	Layer accent;
+	PictureLayer backdrop;
+	PictureLayer decor;
+	PictureLayer accent;
+	PictureLayer life; // the light, glow, sparkle or snow over the bar
+	motion::Living living;
 	double animSeconds = 0.0;
 	double animSince = 1.0;
 };
@@ -170,13 +125,14 @@ void *create(obs_data_t *settings, obs_source_t *source)
 void destroy(void *data)
 {
 	auto *s = static_cast<SlideSource *>(data);
-	if (s->texture || s->decor.texture || s->backdrop.texture || s->accent.texture) {
+	if (s->texture || s->decor.texture || s->backdrop.texture || s->accent.texture || s->life.texture) {
 		obs_enter_graphics();
 		if (s->texture)
 			gs_texture_destroy(s->texture);
 		s->decor.destroy();
 		s->backdrop.destroy();
 		s->accent.destroy();
+		s->life.destroy();
 		obs_leave_graphics();
 	}
 	delete s;
@@ -251,6 +207,8 @@ void tick(void *data, float seconds)
 			r.canvasWidth = int(s->canvasW);
 			r.canvasHeight = int(s->canvasH);
 			s->base = renderSlide(r);
+			s->living.prepare(s->base, lifeOf(s->showing.style), QColor::fromRgb(s->showing.style.accent),
+					  QColor::fromRgb(s->showing.style.text));
 			s->rerender = false;
 			s->frameOpacity = -1.0;
 		}
@@ -276,7 +234,7 @@ void tick(void *data, float seconds)
 			s->animSeconds += std::max(0.0, double(seconds));
 			s->animSince += std::max(0.0, double(seconds));
 			if (s->animSince >= kDecorInterval || s->opacity < 1.0 ||
-			    (s->decor.frame.isNull() && s->backdrop.frame.isNull())) {
+			    (s->decor.frame.isNull() && s->backdrop.frame.isNull() && s->life.frame.isNull())) {
 				s->animSince = 0.0;
 				const int W = int(s->canvasW), H = int(s->canvasH);
 				const QRect decorBox = decorRect(now.style, W, H);
@@ -293,6 +251,10 @@ void tick(void *data, float seconds)
 					s->backdrop.set(renderBackdrop(now.style, s->animSeconds, W, H, 0.25,
 								       s->opacity),
 							backBox);
+				if (s->living.empty())
+					s->life.clear();
+				else
+					s->life.set(s->living.frame(s->animSeconds, s->opacity), s->living.box());
 				const QRect lineBox = accentLineRect(now.style, W, H);
 				if (lineBox.isEmpty())
 					s->accent.clear();
@@ -305,6 +267,7 @@ void tick(void *data, float seconds)
 			s->decor.clear();
 			s->backdrop.clear();
 			s->accent.clear();
+			s->life.clear();
 		}
 	} catch (...) {
 		obs_log(LOG_ERROR, "Slide source: could not draw a frame");
@@ -338,6 +301,7 @@ void render(void *data, gs_effect_t *effect)
 			return;
 		gs_effect_set_texture(image, s->texture);
 		gs_draw_sprite(s->texture, 0, w, h);
+		s->life.draw(image);
 		s->decor.draw(image);
 		s->accent.draw(image); // the sweeping light rides exactly on the line
 	} catch (...) {

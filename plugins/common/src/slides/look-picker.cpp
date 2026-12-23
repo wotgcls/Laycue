@@ -1,8 +1,10 @@
 #include "slides/look-picker.hpp"
 
+#include "packs/colour-theme.hpp"
 #include "packs/pack-file.hpp"
 #include "packs/pack-link.hpp"
 #include "packs/pack-window.hpp"
+#include "packs/theme-bar.hpp"
 #include "slides/slide-preview.hpp"
 #include "ui/controls.hpp"
 #include "ui/look-gallery.hpp"
@@ -38,23 +40,33 @@ LookPicker::LookPicker(Kind kind, const QStringList &names, QWidget *parent)
 	connect(more, &QAbstractButton::clicked, this, []() { packs::openPackWindow(); });
 	head->addWidget(more);
 	v->addLayout(head);
+	const char *own = kind_ == Kind::Lyrics ? "lyrics" : "scripture";
+	bar_ = new packs::ThemeBar(own, this);
+	v->addWidget(bar_);
 	gallery_ = new LookGallery(124, 16.0 / 9.0, this);
 	connect(gallery_, &LookGallery::chosen, this, [this](const QString &id) {
 		if (id.startsWith(kLook)) {
+			const QStringList others = bar_->otherParts();
+			packs::rememberLook(bar_->parts());
 			emit lookChosen(id.mid(kLook.size()).toInt());
+			if (!others.isEmpty()) { // the ones that are ticked take on its colours
+				const packs::ThemePack now = packs::currentLook();
+				packs::dressParts(
+					packs::spread(kind_ == Kind::Lyrics ? now.lyrics : now.scripture, now), others);
+			}
 			return;
 		}
 		for (const packs::ThemePack &pack : packs_) {
 			if (kPack + QString::fromStdString(pack.id) == id) {
 				const packs::ThemePack chosen = pack;
-				emit packChosen(chosen);
+				bar_->apply(chosen); // heard below, by this panel too
 				return;
 			}
 		}
 	});
 	v->addWidget(gallery_);
 	packs_ = packs::allPacks();
-	packs::onPackApplied(this, [this](const packs::ThemePack &pack) {
+	packs::onPackApplied(this, own, [this](const packs::ThemePack &pack) {
 		packs_ = packs::allPacks(); // it may have been installed a moment ago
 		rebuild();
 		emit packChosen(pack);

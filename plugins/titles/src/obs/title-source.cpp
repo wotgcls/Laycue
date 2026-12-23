@@ -5,6 +5,8 @@
 #include "core/ticker.hpp"
 #include "core/title-clock.hpp"
 #include "core/title-templates.hpp"
+#include "motion/living.hpp"
+#include "obs/picture-layer.hpp"
 #include "render/title-renderer.hpp"
 
 #include <obs-module.h>
@@ -43,6 +45,10 @@ struct TitleSource {
 	// Animation.
 	TitleClock clock;
 	TickerState ticker;
+	motion::Living living; // what moves on the bar once it has arrived
+	PictureLayer life;
+	double lifeSeconds = 0.0;
+	double lifeSince = 1.0;
 	bool dirty = true; // the picture must be drawn again
 
 	// Cueing. A title that is "shown" while its scene is not on the program output yet (it is only in
@@ -255,9 +261,11 @@ void *create(obs_data_t *settings, obs_source_t *source)
 void destroy(void *data)
 {
 	auto *s = static_cast<TitleSource *>(data);
-	if (s->texture) {
+	if (s->texture || s->life.texture) {
 		obs_enter_graphics();
-		gs_texture_destroy(s->texture);
+		if (s->texture)
+			gs_texture_destroy(s->texture);
+		s->life.destroy();
 		obs_leave_graphics();
 	}
 	delete s;
@@ -316,12 +324,24 @@ void tick(void *data, float seconds)
 			if (wasShowing) { // it just finished leaving: drop the picture, free nothing else
 				s->image = QImage();
 				s->uploadPending = false;
+				s->living.clear();
+				s->life.clear();
 			}
 			s->dirty = false;
 			return;
 		}
-		if (!(s->dirty || s->clock.animating() || ticking || !wasShowing))
+		if (!(s->dirty || s->clock.animating() || ticking || !wasShowing)) {
+			if (s->living.empty())
+				return;
+			s->lifeSeconds += std::max(0.0f, seconds);
+			s->lifeSince += std::max(0.0f, seconds);
+			if (s->lifeSince >= 1.0 / 30.0) {
+				s->lifeSince = 0.0;
+				s->life.set(s->living.frame(s->lifeSeconds, std::min(1.0, s->lifeSeconds / 0.6)),
+					    s->living.box());
+			}
 			return;
+		}
 
 		RenderRequest request;
 		request.tpl = s->tpl;
@@ -341,6 +361,19 @@ void tick(void *data, float seconds)
 		if (rendered.image.isNull())
 			return;
 		// OBS draws with straight (not premultiplied) alpha.
+		if (s->clock.visible() && !s->clock.animating() && !ticking) {
+			if (s->living.empty())
+				s->lifeSeconds = 0.0;
+			const auto colour = [](const Rgba &c) {
+				return QColor(c.r, c.g, c.b);
+			};
+			s->living.prepare(rendered.image, s->tpl.life,
+					  colour(s->useAccent ? s->accent : s->tpl.palette.accent),
+					  colour(s->tpl.palette.text));
+		} else {
+			s->living.clear(); // the bar is on its way in or out: nothing rides on it
+			s->life.clear();
+		}
 		s->image = rendered.image.convertToFormat(QImage::Format_RGBA8888);
 		s->imageX = rendered.x;
 		s->imageY = rendered.y;
@@ -383,6 +416,7 @@ void render(void *data, gs_effect_t *effect)
 		gs_matrix_push();
 		gs_matrix_translate3f(float(s->imageX), float(s->imageY), 0.0f);
 		gs_draw_sprite(s->texture, 0, w, h);
+		s->life.draw(gs_effect_get_param_by_name(effect, "image"));
 		gs_matrix_pop();
 	} catch (...) {
 		obs_log(LOG_ERROR, "Title source: could not draw");

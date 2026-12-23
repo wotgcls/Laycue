@@ -6,6 +6,8 @@ laycue_add_plugin(
     src/core/qr.cpp
     src/core/qr.hpp
     src/core/easing.hpp
+    src/core/recolour.cpp
+    src/core/recolour.hpp
     src/core/ticker.cpp
     src/core/ticker.hpp
     src/core/title-clock.cpp

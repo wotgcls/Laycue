@@ -5,16 +5,26 @@
 #include "packs/theme-pack.hpp"
 
 #include <QObject>
+#include <QStringList>
 
 #include <functional>
 
 namespace laycue::packs {
 
-// Dresses every Laycue panel in this pack.
-void applyPack(const ThemePack &pack);
+// The parts of the pack that can change on their own: "scripture", "lyrics", "title" and "clock".
+QStringList allParts();
 
-// Calls `use` with each pack that is applied from now on. Lives as long as `parent`.
-void onPackApplied(QObject *parent, std::function<void(const ThemePack &)> use);
+// Dresses these parts in the pack. How they looked is remembered first, for undoPack().
+void applyPack(const ThemePack &pack, const QStringList &parts = allParts());
+// The same without remembering (the caller did).
+void dressParts(const ThemePack &pack, const QStringList &parts);
+// Remembers how these parts look, for a change a panel makes itself.
+void rememberLook(const QStringList &parts);
+bool canUndoPack();
+void undoPack(); // back to how it was before the last change
+
+// Calls `use` with each pack that is applied to this part from now on. Lives as long as `parent`.
+void onPackApplied(QObject *parent, const char *part, std::function<void(const ThemePack &)> use);
 
 // What a panel shows now, so "Save my look" can gather everything into one pack. `what`: "lyrics", "scripture",
 // "title" or "clock"; the value is JSON.

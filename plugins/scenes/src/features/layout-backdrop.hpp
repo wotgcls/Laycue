@@ -19,7 +19,8 @@ QImage bibleBackdrop(int width, int height);
 // and bibleLook. Without a background it clears them. False if a picture could not be read or written.
 bool drawLayoutPictures(Layout &layout);
 
-// Redraws the background of every layout that takes the Bible look, if that look changed since. Quick when nothing did.
-void refreshBibleBackdrops(App &app);
+// Redraws what is out of date: backgrounds made from a Bible look that changed since, and frames drawn at an older size.
+// Quick when nothing is.
+void refreshLayoutPictures(App &app);
 
 } // namespace laycue

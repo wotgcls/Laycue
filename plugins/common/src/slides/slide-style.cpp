@@ -16,6 +16,7 @@ void sanitize(SlideStyle &s)
 	s.transition = std::clamp(s.transition, 0, int(Transition::Cut));
 	s.line = std::clamp(s.line, 0, kAccentLineCount - 1);
 	s.texture = std::clamp(s.texture, 0, kTextureCount - 1);
+	s.life = std::clamp(s.life, 0, motion::kLifeCount - 1);
 	s.direction = std::clamp(s.direction, 0, kDirectionCount - 1);
 	if (s.label.size() > kMaxLabel) {
 		size_t end = kMaxLabel;
@@ -43,10 +44,32 @@ void copyBackground(const SlideStyle &from, SlideStyle &to)
 	to.direction = from.direction;
 }
 
+motion::Life lifeOf(const SlideStyle &s)
+{
+	using motion::Life;
+	if (s.life != int(Life::Auto))
+		return Life(s.life);
+	if (s.fill != int(Fill::Solid) && s.fill != int(Fill::Gradient) && s.fill != int(Fill::SeeThrough))
+		return Life::Off; // no bar, or a picture or colours that already have their own character
+	switch (Texture(s.texture)) {
+	case Texture::Snow:
+		return Life::Snow;
+	case Texture::Gold:
+		return Life::Sparkle;
+	case Texture::Waves:
+		return Life::Glow;
+	case Texture::Ribs:
+	case Texture::Rays:
+		return Life::Light;
+	default:
+		return Life::Off;
+	}
+}
+
 bool isAnimated(const SlideStyle &style)
 {
 	return style.decor != int(Decor::None) || style.fill == int(Fill::Moving) ||
-	       style.line == int(AccentLine::Sweep);
+	       style.line == int(AccentLine::Sweep) || lifeOf(style) != motion::Life::Off;
 }
 
 } // namespace laycue::slides

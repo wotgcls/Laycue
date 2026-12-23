@@ -257,6 +257,23 @@ StyleEditor::StyleEditor(const Options &options, QWidget *parent) : QWidget(pare
 		(half == 0 ? texture_ : texture2_) = seg;
 	}
 
+	// What keeps moving while it is up. (The names are in the order of motion::Life.)
+	v->addWidget(innerLabel(this, lt("Laycue.Life"), 11, 600, color::textTertiary));
+	static const char *const lives[motion::kLifeCount] = {"Laycue.Life.Auto",    "Laycue.Life.Off",
+							      "Laycue.Life.Light",   "Laycue.Life.Glow",
+							      "Laycue.Life.Sparkle", "Laycue.Life.Snow"};
+	for (int half = 0; half < 2; ++half) {
+		auto *seg = new Segmented(this);
+		seg->setItems({lt(lives[half * 3]), lt(lives[half * 3 + 1]), lt(lives[half * 3 + 2])});
+		seg->setAccessibleName(lt("Laycue.Life"));
+		connect(seg, &Segmented::changed, this, [this, half](int index) {
+			style_.life = half * 3 + index;
+			emitChanged();
+		});
+		v->addWidget(seg);
+		(half == 0 ? life_ : life2_) = seg;
+	}
+
 	QHBoxLayout *picture = nullptr;
 	pictureRow_ = row(this, picture);
 	auto *choose = button(pictureRow_, lt("Laycue.Slides.ChooseBackground"), "laycueSecondary");
@@ -449,6 +466,8 @@ void StyleEditor::refresh()
 	if (label_->text().toStdString() != style_.label)
 		label_->setText(QString::fromStdString(style_.label));
 	direction_->setCurrent(style_.direction);
+	life_->setCurrent(style_.life < 3 ? style_.life : -1);
+	life2_->setCurrent(style_.life >= 3 ? style_.life - 3 : -1);
 	texture_->setCurrent(style_.texture < 4 ? style_.texture : -1);
 	texture2_->setCurrent(style_.texture >= 4 ? style_.texture - 4 : -1);
 	fill_->setCurrent(style_.fill);

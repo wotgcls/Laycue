@@ -78,6 +78,8 @@ private:
 	QLabel *textureLabel_ = nullptr;
 	ui::Segmented *texture_ = nullptr;
 	ui::Segmented *texture2_ = nullptr;
+	ui::Segmented *life_ = nullptr;
+	ui::Segmented *life2_ = nullptr;
 	ui::Segmented *fill_ = nullptr;
 	ui::Segmented *case_ = nullptr;
 	ui::Segmented *align_ = nullptr;

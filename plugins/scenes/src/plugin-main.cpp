@@ -20,6 +20,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "features/auto-follow.hpp"
 #include "features/hotkeys.hpp"
 #include "obs/brand-transitions.hpp"
+#include "obs/moving-backdrop.hpp"
 #include "ui/laycue-dock.hpp"
 #include "update/updater.hpp"
 
@@ -77,6 +78,7 @@ bool obs_module_load(void)
 {
 	try {
 		laycue::registerBrandTransitions(); // in OBS's transition list, whether or not the panel opens
+		laycue::registerMovingBackdrop();
 		g_app = std::make_unique<laycue::App>();
 		auto *mainWindow = static_cast<QMainWindow *>(obs_frontend_get_main_window());
 		auto *dock = new laycue::LaycueDock(*g_app, mainWindow);

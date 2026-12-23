@@ -3,6 +3,7 @@
 #include "core/frame-style.hpp"
 #include "core/geometry.hpp"
 #include "core/layouts.hpp"
+#include "obs/moving-backdrop.hpp"
 #include "obs/scene-util.hpp"
 
 #include <obs-frontend-api.h>
@@ -76,17 +77,29 @@ std::vector<obs_sceneitem_t *> extrasBehind(obs_scene_t *scene, const Layout &la
 	return {}; // no part is in the scene yet: nothing is behind one
 }
 
-// An image source in the scene showing `file` (made if it isn't there yet, so a rebuild finds the same one).
-// Returns its UUID, or "" if OBS couldn't make it.
-std::string ensureImage(obs_scene_t *scene, const std::string &uuid, const std::string &name, const std::string &file)
+// The settings of a picture source; the animated background also needs to know whether its picture is a blurred one.
+OBSDataAutoRelease pictureSettings(const std::string &file, bool soft)
 {
 	OBSDataAutoRelease settings = obs_data_create();
 	obs_data_set_string(settings, "file", file.c_str());
+	obs_data_set_bool(settings, kMovingBackdropSoft, soft);
+	return settings;
+}
+
+// An image source in the scene showing `file` (made if it isn't there yet, so a rebuild finds the same one).
+// Returns its UUID, or "" if OBS couldn't make it.
+std::string ensureImage(obs_scene_t *scene, const std::string &uuid, const std::string &name, const std::string &file,
+			bool moving = false, bool soft = false)
+{
+	const char *kind = moving ? kMovingBackdropId : "image_source";
+	OBSDataAutoRelease settings = pictureSettings(file, soft);
 	OBSSourceAutoRelease source = uuid.empty() ? nullptr : obs_get_source_by_uuid(uuid.c_str());
+	if (source && str(obs_source_get_unversioned_id(source)) != kind)
+		source = nullptr; // still before, animated now, or the other way round: a new one takes its place
 	if (source)
 		obs_source_update(source, settings);
 	else
-		source = obs_source_create("image_source", freeSourceName(name).c_str(), settings, nullptr);
+		source = obs_source_create(kind, freeSourceName(name).c_str(), settings, nullptr);
 	if (!source)
 		return std::string();
 	const std::string id = str(obs_source_get_uuid(source));
@@ -201,7 +214,8 @@ LayoutBuildResult buildLayoutScene(const Layout &input, const Layout *before)
 	obs_scene_t *scene = obs_scene_from_source(sceneSource);
 	if (scene && !layout.background.empty()) {
 		layout.backgroundUuid = ensureImage(scene, layout.backgroundUuid, "Laycue background · " + layout.name,
-						    layout.background);
+						    layout.background, layout.animated,
+						    layout.backdrop != Backdrop::Picture);
 		layout.frameUuid = layout.framePath.empty()
 					   ? std::string()
 					   : ensureImage(scene, layout.frameUuid, "Laycue frames · " + layout.name,
@@ -231,8 +245,7 @@ void showLayoutPictures(const Layout &layout)
 		OBSSourceAutoRelease source = uuid.empty() ? nullptr : obs_get_source_by_uuid(uuid.c_str());
 		if (!source)
 			continue;
-		OBSDataAutoRelease settings = obs_data_create();
-		obs_data_set_string(settings, "file", file.c_str());
+		OBSDataAutoRelease settings = pictureSettings(file, layout.backdrop != Backdrop::Picture);
 		obs_source_update(source, settings);
 	}
 }

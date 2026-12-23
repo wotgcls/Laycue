@@ -18,6 +18,8 @@ class LookGallery;
 
 namespace laycue::packs {
 
+class ThemeBar;
+
 class PackWindow : public QDialog {
 	Q_OBJECT
 
@@ -45,6 +47,7 @@ private:
 	ui::ActionButton *share_ = nullptr;
 	ui::ActionButton *remove_ = nullptr;
 	QLabel *message_ = nullptr;
+	ThemeBar *bar_ = nullptr;
 };
 
 // Opens the window, or brings it forward when it is already open.

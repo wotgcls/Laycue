@@ -99,6 +99,7 @@ QJsonObject styleObject(const slides::SlideStyle &s, bool withPictures)
 		      {"line", s.line},
 		      {"texture", s.texture},
 		      {"direction", s.direction},
+		      {"life", s.life},
 		      {"label", qs(s.label)}};
 	if (withPictures) {
 		o["pictureData"] = packPicture(s.picture);
@@ -129,6 +130,7 @@ slides::SlideStyle styleOf(const QJsonObject &o, const QString &pictureFolder)
 	s.line = o["line"].toInt(s.line);
 	s.texture = o["texture"].toInt(s.texture);
 	s.direction = o["direction"].toInt(s.direction);
+	s.life = o["life"].toInt(s.life);
 	s.label = o["label"].toString().toStdString();
 	if (pictureFolder.isEmpty()) {
 		s.picture = o["picture"].toString().toStdString();
