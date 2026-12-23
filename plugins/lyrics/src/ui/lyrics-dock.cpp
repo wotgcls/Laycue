@@ -20,6 +20,7 @@
 #include "ui/stage-splitter.hpp"
 #include "ui/style.hpp"
 #include "ui/text.hpp"
+#include "ui/toast.hpp"
 #include "ui/tokens.hpp"
 #include "ui/update-card.hpp"
 
@@ -144,7 +145,6 @@ LyricsDock::LyricsDock(QWidget *parent) : QWidget(parent)
 	toast_->setWordWrap(true); // a long message wraps instead of being cut off
 	toast_->setAlignment(Qt::AlignCenter);
 	toast_->hide();
-	contentLayout->addWidget(toast_);
 
 	online_ = new OnlineSearch(this);
 	connect(online_, &OnlineSearch::found, this,
@@ -996,8 +996,7 @@ void LyricsDock::updateStatus()
 
 void LyricsDock::toast(const QString &text)
 {
-	toast_->setText(text);
-	toast_->show();
+	floatToast(toast_, text);
 	toastTimer_.start(2600 + 45 * int(text.length())); // longer messages stay up longer
 }
 

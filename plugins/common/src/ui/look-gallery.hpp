@@ -29,6 +29,7 @@ public:
 	void setItems(const QList<Item> &items);
 	void setCurrent(const QString &id); // does not emit
 	QString current() const { return current_; }
+	QRect currentRect() const;      // where the chosen one is, for scrolling it into view
 	void redraw(const QString &id); // its look changed
 
 	bool hasHeightForWidth() const override { return true; }

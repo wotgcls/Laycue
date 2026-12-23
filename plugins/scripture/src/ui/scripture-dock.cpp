@@ -20,6 +20,7 @@
 #include "ui/stage-splitter.hpp"
 #include "ui/style.hpp"
 #include "ui/text.hpp"
+#include "ui/toast.hpp"
 #include "ui/tokens.hpp"
 #include "ui/update-card.hpp"
 
@@ -143,7 +144,6 @@ void ScriptureDock::build()
 	toast_->setStyleSheet(QStringLiteral("background: %1; color: %2; border-radius: 16px; padding: 8px 14px;")
 				      .arg(hex(color::control), hex(color::cream)));
 	toast_->hide();
-	contentLayout->addWidget(toast_, 0, Qt::AlignHCenter);
 
 	// Three pages with the big Show button under all of them: the verses (version, type box, the chapter scrolling
 	// inside its own box), the saved ones, and the looks as pictures.
@@ -839,8 +839,7 @@ void ScriptureDock::save()
 
 void ScriptureDock::toast(const QString &text)
 {
-	toast_->setText(text);
-	toast_->show();
+	floatToast(toast_, text);
 	toastTimer_.start();
 }
 

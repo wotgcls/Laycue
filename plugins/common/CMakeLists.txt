@@ -67,6 +67,7 @@ target_sources(
     src/ui/style.hpp
     src/ui/text.cpp
     src/ui/text.hpp
+    src/ui/toast.hpp
     src/ui/tokens.cpp
     src/ui/tokens.hpp
     src/ui/stage-splitter.cpp

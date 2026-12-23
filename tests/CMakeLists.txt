@@ -15,6 +15,8 @@ set(COMMON_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/common/src")
 set(SCRIPTURE_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/scripture/src")
 set(LYRICS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/lyrics/src")
 
+set(SLIDES_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/slides/src")
+
 add_executable(
   laycue-tests
   test-main.cpp
@@ -36,6 +38,7 @@ add_executable(
   test-lyrics.cpp
   test-slides.cpp
   test-packs.cpp
+  test-present.cpp
   "${LAYCUE_SRC}/core/cue-state.cpp"
   "${LAYCUE_SRC}/core/watchdog.cpp"
   "${LAYCUE_SRC}/core/detect.cpp"
@@ -55,6 +58,8 @@ add_executable(
   "${SCRIPTURE_SRC}/core/reference.cpp"
   "${SCRIPTURE_SRC}/core/bible.cpp"
   "${LYRICS_SRC}/core/song.cpp"
+  "${SLIDES_SRC}/core/deck.cpp"
+  "${SLIDES_SRC}/core/graphic-place.cpp"
   "${LYRICS_SRC}/core/online.cpp"
   "${CLOCK_SRC}/core/clock-core.cpp"
   "${NETWORK_SRC}/core/stats.cpp"
@@ -85,6 +90,7 @@ target_include_directories(
     "${CLOCK_SRC}"
     "${SCRIPTURE_SRC}"
     "${LYRICS_SRC}"
+    "${SLIDES_SRC}"
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 

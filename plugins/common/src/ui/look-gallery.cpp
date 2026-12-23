@@ -51,6 +51,15 @@ void LookGallery::setCurrent(const QString &id)
 	update();
 }
 
+QRect LookGallery::currentRect() const
+{
+	for (int i = 0; i < cells_.size(); ++i) {
+		if (cells_[i].item.id == current_)
+			return cellRect(i, width());
+	}
+	return QRect();
+}
+
 void LookGallery::redraw(const QString &id)
 {
 	for (Cell &cell : cells_) {

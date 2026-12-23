@@ -1,0 +1,21 @@
+laycue_add_plugin(
+  laycue-slides
+  SOURCES
+    src/plugin-main.cpp
+    src/core/deck.cpp
+    src/core/deck.hpp
+    src/core/graphic-place.cpp
+    src/core/graphic-place.hpp
+    src/obs/picture-source.cpp
+    src/obs/picture-source.hpp
+    src/obs/service-graphics.cpp
+    src/obs/service-graphics.hpp
+    src/store/deck-import.cpp
+    src/store/deck-import.hpp
+    src/store/deck-io.cpp
+    src/store/deck-io.hpp
+    src/ui/graphics-page.cpp
+    src/ui/graphics-page.hpp
+    src/ui/slides-dock.cpp
+    src/ui/slides-dock.hpp
+)
