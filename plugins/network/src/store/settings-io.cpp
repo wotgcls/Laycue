@@ -26,7 +26,7 @@ std::string filePath()
 
 OBSData measureToData(const UploadMeasure &m)
 {
-	OBSData d = obs_data_create();
+	OBSDataAutoRelease d = obs_data_create(); // OBSData would take a second reference and never free it
 	obs_data_set_bool(d, "valid", m.valid);
 	obs_data_set_double(d, "median", m.medianMbps);
 	obs_data_set_double(d, "low", m.lowMbps);
@@ -35,7 +35,7 @@ OBSData measureToData(const UploadMeasure &m)
 	obs_data_set_double(d, "rttJitter", m.rttJitterMs);
 	obs_data_set_double(d, "failed", m.failedShare);
 	obs_data_set_int(d, "slices", m.slices);
-	return d;
+	return d.Get();
 }
 
 UploadMeasure measureFromData(obs_data_t *d)

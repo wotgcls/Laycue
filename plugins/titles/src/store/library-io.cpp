@@ -28,7 +28,7 @@ std::string filePath()
 
 OBSData contentToData(const TitleContent &c)
 {
-	OBSData d = obs_data_create();
+	OBSDataAutoRelease d = obs_data_create(); // OBSData would take a second reference and never free it
 	obs_data_set_string(d, "line1", c.line1.c_str());
 	obs_data_set_string(d, "line2", c.line2.c_str());
 	obs_data_set_string(d, "tag", c.tag.c_str());
@@ -45,7 +45,7 @@ OBSData contentToData(const TitleContent &c)
 		obs_data_array_push_back(rows, item);
 	}
 	obs_data_set_array(d, "rows", rows);
-	return d;
+	return d.Get();
 }
 
 TitleContent contentFromData(obs_data_t *d)

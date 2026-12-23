@@ -60,7 +60,7 @@ std::vector<std::string> getStrings(obs_data_t *data, const char *key)
 
 OBSData configToData(const Config &config)
 {
-	OBSData root = obs_data_create();
+	OBSDataAutoRelease root = obs_data_create(); // OBSData would take a second reference and never free it
 	obs_data_set_int(root, "version", config.version);
 	obs_data_set_bool(root, "rulesInitialised", config.rulesInitialised);
 	obs_data_set_bool(root, "wentLive", config.wentLive);
@@ -180,7 +180,7 @@ OBSData configToData(const Config &config)
 		obs_data_set_array(root, "layouts", array);
 	}
 
-	return root;
+	return root.Get();
 }
 
 Config configFromData(obs_data_t *data)
