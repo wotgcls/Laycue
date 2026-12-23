@@ -163,6 +163,9 @@ OBSData configToData(const Config &config)
 			obs_data_set_int(item, "split", l.split);
 			obs_data_set_int(item, "follow", l.follow + 1); // 0, as in older files, is none
 			obs_data_set_string(item, "background", l.background.c_str());
+			obs_data_set_int(item, "backdrop", int(l.backdrop));
+			obs_data_set_string(item, "backdropPicture", l.backdropPicture.c_str());
+			obs_data_set_string(item, "bibleLook", l.bibleLook.c_str());
 			obs_data_set_string(item, "framePath", l.framePath.c_str());
 			obs_data_set_string(item, "metal", l.metal.c_str());
 			obs_data_set_string(item, "backgroundUuid", l.backgroundUuid.c_str());
@@ -305,6 +308,13 @@ Config configFromData(obs_data_t *data)
 			l.split = int(obs_data_get_int(item, "split"));
 			l.follow = int(obs_data_get_int(item, "follow")) - 1;
 			l.background = getString(item, "background");
+			const int backdrop = int(obs_data_get_int(item, "backdrop"));
+			l.backdrop = backdrop >= 0 && backdrop <= int(Backdrop::Bible) ? Backdrop(backdrop)
+										       : Backdrop::Picture;
+			l.backdropPicture = getString(item, "backdropPicture");
+			if (l.backdropPicture.empty() && l.backdrop == Backdrop::Picture)
+				l.backdropPicture = l.background; // saved before there was a choice
+			l.bibleLook = getString(item, "bibleLook");
 			l.framePath = getString(item, "framePath");
 			l.metal = getString(item, "metal");
 			l.backgroundUuid = getString(item, "backgroundUuid");

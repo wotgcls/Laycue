@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 
 namespace laycue {
 
@@ -35,22 +36,44 @@ bool isSlotSource(const Layout &layout, const std::string &uuid)
 					    [&](const SlotSource &slot) { return slot.uuid == uuid; });
 }
 
-struct StaleCollector {
-	const Layout *layout;
-	std::vector<obs_sceneitem_t *> stale;
-};
-
-bool collectStale(obs_scene_t *, obs_sceneitem_t *item, void *param)
+bool isOwn(const Layout &layout, const std::string &uuid)
 {
-	auto *collector = static_cast<StaleCollector *>(param);
+	return isSlotSource(layout, uuid) ||
+	       (!uuid.empty() && (uuid == layout.backgroundUuid || uuid == layout.frameUuid));
+}
+
+// Every item of the scene, bottom to top.
+std::vector<obs_sceneitem_t *> itemsOf(obs_scene_t *scene)
+{
+	std::vector<obs_sceneitem_t *> items;
+	obs_scene_enum_items(
+		scene,
+		[](obs_scene_t *, obs_sceneitem_t *item, void *param) {
+			static_cast<std::vector<obs_sceneitem_t *> *>(param)->push_back(item);
+			return true;
+		},
+		&items);
+	return items;
+}
+
+std::string uuidOf(obs_sceneitem_t *item)
+{
 	obs_source_t *source = obs_sceneitem_get_source(item);
-	const std::string uuid = str(source ? obs_source_get_uuid(source) : nullptr);
-	const Layout &layout = *collector->layout;
-	const bool ownPicture = !layout.background.empty() && !uuid.empty() &&
-				(uuid == layout.backgroundUuid || uuid == layout.frameUuid);
-	if (!ownPicture && !isSlotSource(layout, uuid))
-		collector->stale.push_back(item);
-	return true;
+	return str(source ? obs_source_get_uuid(source) : nullptr);
+}
+
+// What the operator put behind the parts by hand: it stays behind them.
+std::vector<obs_sceneitem_t *> extrasBehind(obs_scene_t *scene, const Layout &layout)
+{
+	std::vector<obs_sceneitem_t *> behind;
+	for (obs_sceneitem_t *item : itemsOf(scene)) {
+		const std::string uuid = uuidOf(item);
+		if (isSlotSource(layout, uuid))
+			return behind;
+		if (!isOwn(layout, uuid))
+			behind.push_back(item);
+	}
+	return {}; // no part is in the scene yet: nothing is behind one
 }
 
 // An image source in the scene showing `file` (made if it isn't there yet, so a rebuild finds the same one).
@@ -98,14 +121,16 @@ bool fitLayout(const Layout &layout)
 		return false;
 	obs_scene_t *scene = obs_scene_from_source(sceneSource);
 	const std::string ownUuid = str(obs_source_get_uuid(sceneSource));
+	const std::vector<obs_sceneitem_t *> behind = extrasBehind(scene, layout);
 	const Canvas canvas = readCanvas();
 	const bool framed = !layout.background.empty();
 	const LayoutTemplate adjusted = withSplit(*shape, layout.split);
 	const std::vector<RectF> rects =
 		slotRects(adjusted, canvas.w, canvas.h, framed ? frameGap(canvas.w, canvas.h) : 0);
 
-	// Slots are stacked in order, so a later slot (the small picture) sits above an earlier one.
-	for (size_t i = 0; i < rects.size() && i < layout.sources.size(); ++i) {
+	// Slots are stacked in order, so a later slot (the small picture) sits above an earlier one. They go to the bottom,
+	// last one first: a logo, a song or a verse in this scene stays on top of them.
+	for (size_t i = std::min(rects.size(), layout.sources.size()); i-- > 0;) {
 		const SlotSource &slot = layout.sources[i];
 		if (slot.uuid.empty() || slot.uuid == ownUuid)
 			continue; // an empty slot, or a scene that would contain itself
@@ -134,7 +159,7 @@ bool fitLayout(const Layout &layout)
 		}
 		placeItem(item, placement.box, placement.crop);
 		obs_sceneitem_set_visible(item, true);
-		obs_sceneitem_set_order(item, OBS_ORDER_MOVE_TOP);
+		obs_sceneitem_set_order(item, OBS_ORDER_MOVE_BOTTOM);
 	}
 
 	if (framed) {
@@ -143,14 +168,12 @@ bool fitLayout(const Layout &layout)
 		placeFullCanvas(scene, layout.backgroundUuid, canvas, true);
 	}
 
-	StaleCollector stale{&layout, {}};
-	obs_scene_enum_items(scene, collectStale, &stale);
-	for (obs_sceneitem_t *item : stale.stale)
-		obs_sceneitem_remove(item);
+	for (size_t i = behind.size(); i-- > 0;)
+		obs_sceneitem_set_order(behind[i], OBS_ORDER_MOVE_BOTTOM);
 	return true;
 }
 
-LayoutBuildResult buildLayoutScene(const Layout &input)
+LayoutBuildResult buildLayoutScene(const Layout &input, const Layout *before)
 {
 	LayoutBuildResult result;
 	result.layout = input;
@@ -185,10 +208,33 @@ LayoutBuildResult buildLayoutScene(const Layout &input)
 							 layout.framePath);
 	}
 
+	// Only what Laycue itself put there for the layout before this change goes; the rest is the operator's.
+	if (scene && before) {
+		for (obs_sceneitem_t *item : itemsOf(scene)) {
+			const std::string uuid = uuidOf(item);
+			if (isOwn(*before, uuid) && !isOwn(layout, uuid))
+				obs_sceneitem_remove(item);
+		}
+	}
+
 	result.ok = fitLayout(layout);
 	if (!result.ok)
 		result.error = "OBS couldn't set up the layout scene.";
 	return result;
+}
+
+void showLayoutPictures(const Layout &layout)
+{
+	// The same source everywhere, so the picture on the air changes too.
+	for (const auto &[uuid, file] :
+	     {std::pair(layout.backgroundUuid, layout.background), std::pair(layout.frameUuid, layout.framePath)}) {
+		OBSSourceAutoRelease source = uuid.empty() ? nullptr : obs_get_source_by_uuid(uuid.c_str());
+		if (!source)
+			continue;
+		OBSDataAutoRelease settings = obs_data_create();
+		obs_data_set_string(settings, "file", file.c_str());
+		obs_source_update(source, settings);
+	}
 }
 
 bool layoutSceneExists(const Layout &layout)

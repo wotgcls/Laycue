@@ -749,8 +749,12 @@ void LyricsDock::showSlide(int index)
 
 void LyricsDock::push()
 {
-	if (slide_ < 0 || slide_ >= int(slides_.size()))
+	if (slide_ < 0 || slide_ >= int(slides_.size())) {
+		// Nothing picked here yet, but words from before OBS was restarted can still be up.
+		if (shown_ && !sourceName_.empty())
+			slides::restyle(sourceName_, settings_.styles[size_t(settings_.templateIndex)]);
 		return;
+	}
 	if (shown_ && sourceName_.empty()) {
 		std::string error;
 		sourceName_ = slides::ensureSource(kSourceId, obs_module_text("Laycue.Lyrics.SourceName"), error);
@@ -779,6 +783,11 @@ void LyricsDock::push()
 
 void LyricsDock::toggleShown()
 {
+	if (shown_ && slide_ < 0) { // left up from before OBS was restarted
+		slides::hide(sourceName_);
+		updateStatus();
+		return;
+	}
 	if (slide_ < 0) {
 		toast(lt("Laycue.Lyrics.PickASong"));
 		return;
@@ -977,8 +986,9 @@ slides::SlideStyle LyricsDock::originalLook() const
 void LyricsDock::updateStatus()
 {
 	// The other panel (or the layer's Properties) may have hidden it: the layer says what is true.
-	if (!sourceName_.empty() && shown_ && !slides::isShown(sourceName_)) {
-		shown_ = false;
+	// After a restart, words that were up come back up.
+	if (!sourceName_.empty() && shown_ != slides::isShown(sourceName_)) {
+		shown_ = !shown_;
 		rebuildSlides();
 	}
 	if (!sourceName_.empty()) {

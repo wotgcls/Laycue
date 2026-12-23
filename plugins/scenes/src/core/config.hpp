@@ -51,6 +51,10 @@ struct SlotSource {
 	std::string name;
 };
 
+// What is behind the parts of a layout: a picture as it is, a picture blurred, or the Bible look's background, blurred.
+// The numbers are saved.
+enum class Backdrop { Picture = 0, Blurred = 1, Bible = 2 };
+
 // A layout the operator made from a template (split screen, picture in picture...). Laycue builds
 // an OBS scene for it, "Laycue · <name>", with one source in each slot.
 struct Layout {
@@ -64,10 +68,13 @@ struct Layout {
 	int split = 0;   // first part's share in percent for a two-part split; 0 = the template's own proportion
 	int follow = -1; // the part whose camera keeps the speaker in the middle; -1 = none
 	// An optional background picture. With one, each slot gets a gold or silver frame picked to suit it.
-	std::string background;     // path of the picture; empty = none
-	std::string framePath;      // the frame picture Laycue drew for this layout
-	std::string metal;          // "gold" or "silver" (what was picked), for display
-	std::string backgroundUuid; // the scene's image sources, so a rebuild finds them again
+	Backdrop backdrop = Backdrop::Picture;
+	std::string backdropPicture; // the operator's own picture; empty = none
+	std::string bibleLook;       // the Bible look the background was made from, to notice a change
+	std::string background;      // the picture in the scene (the operator's, or one Laycue drew); empty = none
+	std::string framePath;       // the frame picture Laycue drew for this layout
+	std::string metal;           // "gold" or "silver" (what was picked), for display
+	std::string backgroundUuid;  // the scene's image sources, so a rebuild finds them again
 	std::string frameUuid;
 };
 

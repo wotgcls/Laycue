@@ -41,6 +41,8 @@ target_sources(
     src/slides/slide-source.cpp
     src/slides/slide-source.hpp
     src/slides/slide-style-io.cpp
+    src/slides/soft-backdrop.cpp
+    src/slides/soft-backdrop.hpp
     src/slides/slide-style-io.hpp
     src/slides/slide-style.cpp
     src/slides/slide-style.hpp

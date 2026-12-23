@@ -53,6 +53,36 @@ private:
 	std::function<void(const ThemePack &)> use_;
 };
 
+class LookListener : public QObject {
+public:
+	LookListener(QObject *parent, const char *what, std::function<void()> heard)
+		: QObject(parent),
+		  property_(QByteArray(kLookPrefix) + what),
+		  heard_(std::move(heard))
+	{
+		if (QWidget *window = mainWindow())
+			window->installEventFilter(this);
+	}
+
+protected:
+	bool eventFilter(QObject *object, QEvent *event) override
+	{
+		if (event->type() == QEvent::DynamicPropertyChange &&
+		    static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == property_) {
+			try {
+				heard_();
+			} catch (...) {
+				blog(LOG_ERROR, "Laycue: a panel could not take on the new look");
+			}
+		}
+		return QObject::eventFilter(object, event);
+	}
+
+private:
+	QByteArray property_;
+	std::function<void()> heard_;
+};
+
 } // namespace
 
 void applyPack(const ThemePack &pack)
@@ -66,6 +96,17 @@ void applyPack(const ThemePack &pack)
 void onPackApplied(QObject *parent, std::function<void(const ThemePack &)> use)
 {
 	new Listener(parent, std::move(use));
+}
+
+void onLookPublished(QObject *parent, const char *what, std::function<void()> heard)
+{
+	new LookListener(parent, what, std::move(heard));
+}
+
+bool isPublished(const char *what)
+{
+	QWidget *window = mainWindow();
+	return window && window->property((QByteArray(kLookPrefix) + what).constData()).isValid();
 }
 
 void publishLook(const char *what, const QByteArray &json)

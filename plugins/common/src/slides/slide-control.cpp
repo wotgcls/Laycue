@@ -90,15 +90,29 @@ void hideOthers(const char *keepId)
 	for (const char *id : {"laycue_scripture", "laycue_lyrics"}) {
 		if (str(id) == str(keepId))
 			continue;
-		for (const std::string &name : sourcesOf(id)) {
-			OBSSourceAutoRelease source = obs_get_source_by_name(name.c_str());
-			if (!source)
-				continue;
-			OBSDataAutoRelease settings = obs_data_create();
-			obs_data_set_bool(settings, key::shown, false);
-			obs_source_update(source, settings); // only "shown" changes; the words stay
-		}
+		for (const std::string &name : sourcesOf(id))
+			hide(name);
 	}
+}
+
+void hide(const std::string &sourceName)
+{
+	OBSSourceAutoRelease source = obs_get_source_by_name(sourceName.c_str());
+	if (!source)
+		return;
+	OBSDataAutoRelease settings = obs_data_create();
+	obs_data_set_bool(settings, key::shown, false);
+	obs_source_update(source, settings); // only "shown" changes; the words stay
+}
+
+void restyle(const std::string &sourceName, const SlideStyle &style)
+{
+	OBSSourceAutoRelease source = obs_get_source_by_name(sourceName.c_str());
+	if (!source)
+		return;
+	OBSDataAutoRelease settings = obs_data_create();
+	writeStyle(settings, style);
+	obs_source_update(source, settings);
 }
 
 bool send(const std::string &sourceName, const Slide &slide)

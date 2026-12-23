@@ -185,6 +185,7 @@ private:
 
 	QTimer refreshTimer_;
 	QTimer pictureTimer_;
+	QTimer backdropTimer_; // redraws layout backgrounds once the Bible look has settled
 	QTimer toastTimer_;
 	QTimer suppressTimer_;
 	QTimer restoreTimer_; // fallback in case OBS never reports the Cut finishing

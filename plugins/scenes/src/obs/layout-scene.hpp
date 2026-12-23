@@ -15,11 +15,16 @@ struct LayoutBuildResult {
 };
 
 // Makes the layout's scene if it doesn't exist (or repairs it if it does), puts each slot's
-// source in place and takes out anything else. Safe to call again at any time.
-LayoutBuildResult buildLayoutScene(const Layout &layout);
+// source in place. Safe to call again at any time.
+// `before` is the same layout as it was, when it is being changed: its parts that are no longer used leave the scene.
+// Anything the operator added to the scene stays.
+LayoutBuildResult buildLayoutScene(const Layout &layout, const Layout *before = nullptr);
 
 // Fits every slot's source again (a camera's real size is only known once OBS has drawn it).
 bool fitLayout(const Layout &layout);
+
+// Loads a layout's background and frames again after Laycue redrew them.
+void showLayoutPictures(const Layout &layout);
 
 bool layoutSceneExists(const Layout &layout);
 

@@ -1,6 +1,8 @@
 #include "ui/laycue-dock.hpp"
 
 #include "core/config.hpp"
+#include "features/layout-backdrop.hpp"
+#include "packs/pack-link.hpp"
 #include "features/app.hpp"
 #include "features/auto-follow.hpp"
 #include "core/layouts.hpp"
@@ -179,6 +181,14 @@ LaycueDock::LaycueDock(App &app, QWidget *parent) : QWidget(parent), app_(app), 
 	auto *space = new QShortcut(QKeySequence(Qt::Key_Space), this);
 	space->setContext(Qt::WidgetWithChildrenShortcut);
 	connect(space, &QShortcut::activated, this, [this]() { goLive(false); });
+
+	backdropTimer_.setSingleShot(true);
+	backdropTimer_.setInterval(500);
+	connect(&backdropTimer_, &QTimer::timeout, this, [this]() {
+		if (obsReady_ && !shuttingDown_)
+			refreshBibleBackdrops(app_);
+	});
+	packs::onLookPublished(this, "scripture", [this]() { backdropTimer_.start(); });
 
 	listenerId_ = app_.addListener([this]() { onConfigChanged(); });
 	onConfigChanged();
@@ -534,6 +544,7 @@ void LaycueDock::onConfigChanged()
 	updateGuide();
 
 	if (obsReady_ && !shuttingDown_) {
+		backdropTimer_.start(); // another scene collection may still have the look from before
 		applyView();
 		saveTimer_.start();
 		scheduleRefresh();

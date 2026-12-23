@@ -21,6 +21,7 @@ class App;
 namespace laycue::ui {
 
 class Segmented;
+class Switch;
 class TemplateCard;
 
 class NewLayoutPage : public PageFrame {
@@ -67,8 +68,10 @@ private:
 	QLabel *shapeLabel_ = nullptr;
 	QAbstractButton *createButton_ = nullptr;
 	QLabel *errorLabel_ = nullptr;
-	QAbstractButton *backgroundButton_ = nullptr;
-	QAbstractButton *backgroundRemove_ = nullptr;
+	Segmented *backgroundSeg_ = nullptr;
+	QWidget *backgroundRow_ = nullptr;
+	Switch *blurSwitch_ = nullptr;
+	QLabel *backgroundPicture_ = nullptr;
 	QLabel *backgroundLabel_ = nullptr;
 	QWidget *splitBox_ = nullptr;
 	QLabel *splitValue_ = nullptr;
@@ -77,7 +80,6 @@ private:
 	bool editing_ = false;
 	Layout existing_;        // the layout being changed, when editing_
 	std::string background_; // the chosen picture, or empty
-	bool silver_ = false;    // the metal picked for it
 	bool nameEdited_ = false;
 	bool settingName_ = false;
 	bool isCamera(const std::string &uuid) const;

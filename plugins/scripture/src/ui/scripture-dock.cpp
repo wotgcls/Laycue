@@ -479,8 +479,12 @@ void ScriptureDock::showVerse(const Reference &ref)
 
 void ScriptureDock::push()
 {
-	if (!bible_ || !current_.valid() || current_.verseFrom < 1)
+	if (!bible_ || !current_.valid() || current_.verseFrom < 1) {
+		// Nothing picked here yet, but words from before OBS was restarted can still be up.
+		if (shown_ && !sourceName_.empty())
+			slides::restyle(sourceName_, settings_.styles[size_t(settings_.templateIndex)]);
 		return;
+	}
 	if (shown_ && sourceName_.empty()) {
 		std::string error;
 		sourceName_ = slides::ensureSource(kSourceId, obs_module_text("Laycue.Scripture.SourceName"), error);
@@ -504,6 +508,11 @@ void ScriptureDock::push()
 
 void ScriptureDock::toggleShown()
 {
+	if (shown_ && !current_.valid()) { // left up from before OBS was restarted
+		slides::hide(sourceName_);
+		updateStatus();
+		return;
+	}
 	if (!current_.valid()) {
 		go();
 		return;
@@ -813,8 +822,9 @@ void ScriptureDock::bringForward()
 void ScriptureDock::updateStatus()
 {
 	// The other panel (or the layer's Properties) may have hidden it: the layer says what is true.
-	if (!sourceName_.empty() && shown_ && !slides::isShown(sourceName_)) {
-		shown_ = false;
+	// After a restart, words that were up come back up.
+	if (!sourceName_.empty() && shown_ != slides::isShown(sourceName_)) {
+		shown_ = !shown_;
 		rebuildVerses();
 	}
 	if (!sourceName_.empty()) {

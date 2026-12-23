@@ -1,14 +1,14 @@
 #include "ui/pages/new-layout-page.hpp"
 
-#include "core/frame-style.hpp"
 #include "core/layouts.hpp"
-#include "features/layout-frame.hpp"
 #include "features/app.hpp"
+#include "features/layout-backdrop.hpp"
 #include "obs/layout-scene.hpp"
 #include "obs/overlay-items.hpp"
 #include "obs/pixel-reader.hpp"
 #include "obs/scene-reader.hpp"
 #include "obs/scene-util.hpp"
+#include "slides/soft-backdrop.hpp"
 #include "ui/controls.hpp"
 #include "ui/labels.hpp"
 #include "ui/pages/helpers.hpp"
@@ -24,6 +24,7 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPixmap>
 
 #include <obs-module.h>
 #include <obs.hpp>
@@ -35,6 +36,10 @@ namespace laycue::ui {
 namespace {
 // Stands for the Laycue Slides layer when there is none yet: it is made together with the layout.
 constexpr const char *kNewSlides = "new:laycue_slides";
+// The background choices, in the order they are shown.
+constexpr int kNone = 0;
+constexpr int kBible = 1;
+constexpr int kPicture = 2;
 } // namespace
 
 using namespace page;
@@ -190,21 +195,30 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 	c->addWidget(fitSeg_);
 	c->addWidget(innerLabel(card, lt("Laycue.Layout.FitHint"), 11, 400, color::textTertiary));
 	c->addWidget(innerLabel(card, lt("Laycue.Layout.Background"), 12, 600, color::textSecondary));
-	auto *backgroundRow = new QWidget(card);
-	auto *backgroundLayout = new QHBoxLayout(backgroundRow);
+	backgroundSeg_ = new Segmented(card);
+	backgroundSeg_->setItems({lt("Laycue.Layout.BackgroundNone"), lt("Laycue.Layout.BackgroundBible"),
+				  lt("Laycue.Layout.BackgroundPicture")});
+	backgroundSeg_->setAccessibleName(lt("Laycue.Layout.Background"));
+	connect(backgroundSeg_, &Segmented::changed, this, [this](int) { showBackground(); });
+	c->addWidget(backgroundSeg_);
+	backgroundRow_ = new QWidget(card);
+	auto *backgroundLayout = new QHBoxLayout(backgroundRow_);
 	backgroundLayout->setContentsMargins(0, 0, 0, 0);
 	backgroundLayout->setSpacing(size::gapSmall);
-	backgroundButton_ = button(backgroundRow, lt("Laycue.Layout.BackgroundChoose"), "laycueSecondary");
-	connect(backgroundButton_, &QAbstractButton::clicked, this, &NewLayoutPage::chooseBackground);
-	backgroundLayout->addWidget(backgroundButton_);
-	backgroundRemove_ = button(backgroundRow, lt("Laycue.Layout.BackgroundRemove"), "laycueLink");
-	connect(backgroundRemove_, &QAbstractButton::clicked, this, [this]() {
-		background_.clear();
-		showBackground();
-	});
-	backgroundLayout->addWidget(backgroundRemove_);
+	auto *choose = button(backgroundRow_, lt("Laycue.Layout.BackgroundChoose"), "laycueSecondary");
+	connect(choose, &QAbstractButton::clicked, this, &NewLayoutPage::chooseBackground);
+	backgroundLayout->addWidget(choose);
 	backgroundLayout->addStretch(1);
-	c->addWidget(backgroundRow);
+	backgroundLayout->addWidget(
+		innerLabel(backgroundRow_, lt("Laycue.Layout.BackgroundBlur"), 12, 500, color::textSecondary));
+	blurSwitch_ = new Switch(backgroundRow_);
+	blurSwitch_->setAccessibleName(lt("Laycue.Layout.BackgroundBlur"));
+	connect(blurSwitch_, &QAbstractButton::toggled, this, [this](bool) { showBackground(); });
+	backgroundLayout->addWidget(blurSwitch_);
+	c->addWidget(backgroundRow_);
+	backgroundPicture_ = new QLabel(card);
+	backgroundPicture_->setFixedSize(160, 90);
+	c->addWidget(backgroundPicture_);
 	backgroundLabel_ = innerLabel(card, QString(), 11, 400, color::textTertiary);
 	backgroundLabel_->setWordWrap(true);
 	c->addWidget(backgroundLabel_);
@@ -246,8 +260,11 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 		settingName_ = true;
 		nameEdit_->setText(QString::fromStdString(existing_.name));
 		settingName_ = false;
-		background_ = existing_.background;
-		silver_ = existing_.metal == "silver";
+		background_ = existing_.backdropPicture;
+		blurSwitch_->setOn(existing_.backdrop == Backdrop::Blurred);
+		backgroundSeg_->setCurrent(existing_.backdrop == Backdrop::Bible ? kBible
+					   : background_.empty()                 ? kNone
+										 : kPicture);
 		showBackground();
 		createButton_->setText(lt("Laycue.Layout.SaveChanges"));
 	}
@@ -272,8 +289,13 @@ void NewLayoutPage::selectTemplate(int index)
 	if (!editing_)
 		follow_ = speaker ? 0 : -1;       // this shape is made for it; elsewhere it is asked for
 	chosen_.resize(all[index].shapes.size()); // keeps what was chosen for the slots that still exist
-	if (speaker && !editing_)
+	if (speaker && !editing_) {
 		suggest();
+		if (backgroundSeg_->current() == kNone) { // slides rarely fill their part: no black bars beside them
+			backgroundSeg_->setCurrent(kBible);
+			showBackground();
+		}
+	}
 	if (!nameEdited_) {
 		settingName_ = true;
 		nameEdit_->setText(lt(all[index].nameKey));
@@ -419,14 +441,30 @@ void NewLayoutPage::updateCreate()
 
 void NewLayoutPage::showBackground()
 {
-	const bool has = !background_.empty();
-	backgroundRemove_->setVisible(has);
-	if (!has) {
-		backgroundLabel_->setText(lt("Laycue.Layout.BackgroundHint"));
-		return;
+	const int kind = backgroundSeg_->current();
+	backgroundRow_->setVisible(kind == kPicture);
+	QImage picture;
+	if (kind == kBible) {
+		picture = bibleBackdrop(320, 180);
+		backgroundLabel_->setText(lt("Laycue.Layout.BackgroundBibleHint"));
+	} else if (kind == kPicture && !background_.empty()) {
+		picture = QImage(QString::fromStdString(background_));
+		if (blurSwitch_->isChecked())
+			picture = slides::softPicture(picture, QSize(320, 180));
+		backgroundLabel_->setText(QFileInfo(QString::fromStdString(background_)).fileName());
+	} else {
+		backgroundLabel_->setText(
+			lt(kind == kPicture ? "Laycue.Layout.BackgroundPickHint" : "Laycue.Layout.BackgroundHint"));
 	}
-	const QString file = QFileInfo(QString::fromStdString(background_)).fileName();
-	backgroundLabel_->setText(lt(silver_ ? "Laycue.Layout.FrameSilver" : "Laycue.Layout.FrameGold").arg(file));
+	backgroundPicture_->setVisible(!picture.isNull());
+	if (!picture.isNull()) {
+		const QImage cover =
+			picture.scaled(QSize(320, 180), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+		QPixmap shown =
+			QPixmap::fromImage(cover.copy((cover.width() - 320) / 2, (cover.height() - 180) / 2, 320, 180));
+		shown.setDevicePixelRatio(2);
+		backgroundPicture_->setPixmap(shown);
+	}
 }
 
 void NewLayoutPage::chooseBackground()
@@ -435,15 +473,12 @@ void NewLayoutPage::chooseBackground()
 							  lt("Laycue.Layout.PictureFiles"));
 	if (file.isEmpty())
 		return;
-	const RgbaImage picture = loadImageFile(file.toStdString());
-	if (picture.empty()) {
+	if (loadImageFile(file.toStdString()).empty()) {
 		errorLabel_->setText(lt("Laycue.Layout.BackgroundFailed"));
 		errorLabel_->show();
 		return;
 	}
 	errorLabel_->hide();
-	// Gold or silver, whichever stands out on this picture.
-	silver_ = chooseMetal(averageColor(picture.pixels, picture.width, picture.height)) == Metal::Silver;
 	background_ = file.toStdString();
 	showBackground();
 }
@@ -463,6 +498,7 @@ void NewLayoutPage::create()
 		layout.sceneName = existing_.sceneName;
 		layout.backgroundUuid = existing_.backgroundUuid;
 		layout.frameUuid = existing_.frameUuid;
+		layout.framePath = existing_.framePath;
 	}
 	layout.split = hasSplit(shape) && split_ != defaultSplit(shape) ? split_ : 0;
 	layout.templateId = shape.id;
@@ -477,32 +513,24 @@ void NewLayoutPage::create()
 		layout.sources.push_back({c.uuid, c.name});
 	}
 
-	if (!background_.empty()) {
-		// The background picture, and a frame picture Laycue draws around every slot in gold or silver.
-		const Canvas canvas = readCanvas();
-		const Metal metal = silver_ ? Metal::Silver : Metal::Gold;
-		char *base = obs_module_config_path(("frames/" + layout.id + ".png").c_str());
-		const std::string framePath = base ? base : "";
-		bfree(base);
-		const std::vector<RectF> rects =
-			slotRects(withSplit(shape, layout.split), canvas.w, canvas.h, frameGap(canvas.w, canvas.h));
-		if (!renderFramePicture(framePath, int(canvas.w), int(canvas.h), rects,
-					frameThickness(canvas.w, canvas.h), metal)) {
-			errorLabel_->setText(lt("Laycue.Layout.Failed"));
-			errorLabel_->show();
-			return;
-		}
-		layout.background = background_;
-		layout.framePath = framePath;
-		layout.metal = silver_ ? "silver" : "gold";
-	} else {
+	const int kind = backgroundSeg_->current();
+	layout.backdrop = kind == kBible             ? Backdrop::Bible
+			  : blurSwitch_->isChecked() ? Backdrop::Blurred
+						     : Backdrop::Picture;
+	layout.backdropPicture = kind == kPicture ? background_ : std::string();
+	if (!drawLayoutPictures(layout)) {
+		errorLabel_->setText(lt("Laycue.Layout.BackgroundFailed"));
+		errorLabel_->show();
+		return;
+	}
+	if (layout.background.empty()) {
 		layout.backgroundUuid.clear(); // the background and frames come out of the scene
 		layout.frameUuid.clear();
 	}
 	if (editing_ && layout.name != existing_.name)
 		renameLayoutScene(existing_, layout.name);
 
-	const LayoutBuildResult result = buildLayoutScene(layout);
+	const LayoutBuildResult result = buildLayoutScene(layout, editing_ ? &existing_ : nullptr);
 	if (!result.ok) {
 		errorLabel_->setText(lt("Laycue.Layout.Failed"));
 		errorLabel_->show();

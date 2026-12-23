@@ -19,6 +19,8 @@ laycue_add_plugin(
     src/features/app.cpp
     src/features/auto-follow.cpp
     src/features/auto-follow.hpp
+    src/features/layout-backdrop.cpp
+    src/features/layout-backdrop.hpp
     src/features/layout-frame.cpp
     src/features/layout-frame.hpp
     src/features/hotkeys.cpp

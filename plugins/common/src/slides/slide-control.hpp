@@ -31,6 +31,10 @@ bool isShown(const std::string &sourceName);
 // Fades out every Scripture and Lyrics layer except those of `keepId`, so a verse and a song never stack.
 void hideOthers(const char *keepId);
 
+// For words that were already up when OBS started: fades them out, or changes only their look. The words stay.
+void hide(const std::string &sourceName);
+void restyle(const std::string &sourceName, const SlideStyle &style);
+
 // Writes the slide into the source; it fades to the new words (or out, when `shown` is false).
 bool send(const std::string &sourceName, const Slide &slide);
 
