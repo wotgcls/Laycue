@@ -20,6 +20,9 @@ const char *scripturePackKey(int pack); // locale key of the pack's name
 
 const std::vector<ScriptureTemplate> &scriptureTemplates();
 
+// Where the look of the chosen theme pack is kept: the last entry of scriptureTemplates().
+int themeSlot();
+
 // The templates of one pack, as indexes into scriptureTemplates(), in order.
 std::vector<int> templatesOfPack(int pack);
 

@@ -11,6 +11,7 @@ QString panelStyleSheet()
 {
 	QString css = QStringLiteral(R"(
 #LaycueContent { background: @ink; }
+#LaycueContent QWidget { background: transparent; } /* OBS's own theme paints a box behind every part */
 #LaycueContent QScrollArea, #LaycueContent QScrollArea > QWidget > QWidget { background: transparent; border: none; }
 #LaycueContent QScrollBar:vertical { background: transparent; width: 6px; margin: 0; }
 #LaycueContent QScrollBar::handle:vertical { background: transparent; border-radius: 3px; min-height: 24px; }

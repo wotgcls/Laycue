@@ -1,5 +1,6 @@
 #include "ui/titles-dock.hpp"
 
+#include "packs/pack-link.hpp"
 #include "obs/title-source.hpp"
 #include "render/font-set.hpp"
 #include "store/library-io.hpp"
@@ -28,6 +29,8 @@
 #include <QGridLayout>
 #include <QInputDialog>
 #include <QHBoxLayout>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -165,6 +168,40 @@ TitlesDock::TitlesDock(QWidget *parent) : QWidget(parent)
 	toastTimer_.setInterval(kToastMs);
 	connect(&toastTimer_, &QTimer::timeout, this, [this]() { toast_->hide(); });
 	pollTimer_.start();
+	packs::onPackApplied(this, [this](const packs::ThemePack &pack) { usePack(pack); });
+	publishStyle();
+}
+
+// A theme pack was chosen: its name design becomes one of "your templates" (always the same one, so packs never pile
+// up) and is picked. A title already on air stays as it is until the operator presses Update.
+void TitlesDock::usePack(const packs::ThemePack &pack)
+{
+	Overrides look = fromMap(pack.title);
+	if (!findTemplate(look.baseId))
+		return;
+	look.name = lt("Laycue.Titles.PackStyle").toStdString();
+	if (!saveCustom(library_, look)) {
+		toast(lt("Laycue.Titles.PackNoRoom"));
+		return;
+	}
+	const std::string id = customId(look.name);
+	thumbs_.erase(id);
+	selectStyle(id);
+}
+
+// Tells "Save my look" (Theme packs) which name design is in use, with the operator's colours.
+void TitlesDock::publishStyle()
+{
+	Overrides look;
+	if (const Overrides *custom =
+		    isCustomId(library_.selected) ? findCustom(library_, customNameOf(library_.selected)) : nullptr)
+		look = *custom;
+	else
+		look.baseId = library_.selected;
+	QJsonObject o;
+	for (const auto &[key, value] : toMap(look))
+		o[QString::fromStdString(key)] = QString::fromStdString(value);
+	packs::publishLook("title", QJsonDocument(o).toJson(QJsonDocument::Compact));
 }
 
 TitlesDock::~TitlesDock()
@@ -679,6 +716,7 @@ void TitlesDock::selectStyle(const std::string &styleId)
 	const bool untouched = library_.draft == previousSample ||
 			       (library_.draft.line1.empty() && library_.draft.line2.empty());
 	library_.selected = styleId;
+	publishStyle();
 	if (untouched) {
 		const std::string keepLogo = library_.draft.logo; // the operator's logo carries over between templates
 		library_.draft = sampleFor(styleId);
@@ -849,8 +887,9 @@ bool TitlesDock::applyAndShow()
 void TitlesDock::primaryClicked()
 {
 	if (sources_.empty()) {
-		addToThisScene();
-		return;
+		addToThisScene(); // the first time, Laycue makes the layer itself and goes straight on
+		if (sources_.empty())
+			return; // it said why
 	}
 	if (status_.onAir() && status_.phase != TitleStatus::Phase::Out) {
 		// On air already. Nothing changed: this button says "Hide". Something changed: it says "Update",
@@ -1080,8 +1119,9 @@ void TitlesDock::updateButtons()
 					onAirPlacement_ == placementFor(library_, library_.selected));
 
 	if (noLayer) {
-		primary_->setText(lt("Laycue.Titles.AddLayerToScene"));
+		primary_->setText(lt("Laycue.Titles.ShowOnAir"));
 		primary_->setKind(ActionButton::Kind::Primary);
+		primary_->setEnabled(true);
 		hint_->setText(lt("Laycue.Titles.AddLayerHint"));
 	} else if (onAir) {
 		const bool cued = status_.phase == TitleStatus::Phase::Cued;

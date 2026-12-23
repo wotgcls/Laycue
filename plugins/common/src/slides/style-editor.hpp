@@ -12,6 +12,7 @@
 #include <vector>
 
 class QLabel;
+class QLineEdit;
 
 namespace laycue::ui {
 class Segmented;
@@ -68,6 +69,15 @@ private:
 	ui::Segmented *layout_ = nullptr;  // Bar, Card, Full, Tab
 	ui::Segmented *layout2_ = nullptr; // Rule, Quote, Split, Torn
 	ui::Segmented *layout3_ = nullptr; // Strips, Ribbon, Laurel
+	ui::Segmented *layout4_ = nullptr; // Name tab, Cut corners, Notch
+	ui::Segmented *layout5_ = nullptr; // Side panel, Side fade, Verse on top
+	QWidget *tabRow_ = nullptr;
+	QLineEdit *label_ = nullptr;
+	ui::ActionButton *badge_ = nullptr;
+	ui::Segmented *direction_ = nullptr;
+	QLabel *textureLabel_ = nullptr;
+	ui::Segmented *texture_ = nullptr;
+	ui::Segmented *texture2_ = nullptr;
 	ui::Segmented *fill_ = nullptr;
 	ui::Segmented *case_ = nullptr;
 	ui::Segmented *align_ = nullptr;

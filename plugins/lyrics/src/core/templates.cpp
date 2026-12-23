@@ -104,6 +104,8 @@ const std::vector<LyricsTemplate> &lyricsTemplates()
 		{"Laycue.Lyrics.T.Golden", 3,
 		 caps(style(Layout::Laurel, Fill::Gradient, 0x7A4A0C, 0xD08A1E, 0xFFFFFF, 0xFFD27A, Align::Centre,
 			    Font::Classic))},
+		// The look that came from a theme pack. Always the last one; not in any of the four sets above.
+		{"Laycue.Lyrics.T.Theme", -1, slides::SlideStyle()},
 	};
 	return all;
 }
@@ -117,6 +119,11 @@ std::vector<int> templatesOfPack(int pack)
 			out.push_back(int(i));
 	}
 	return out;
+}
+
+int themeSlot()
+{
+	return int(lyricsTemplates().size()) - 1;
 }
 
 } // namespace laycue::lyrics

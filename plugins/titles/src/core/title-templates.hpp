@@ -113,9 +113,9 @@ constexpr int kMaxFitWidth = 1500;
 constexpr int kDefaultFitWidth = 700;
 inline bool supportsFit(const TitleTemplate &t)
 {
-	static const char *const ids[] = {"clean-bar",      "accent-edge", "split-blocks",
-					  "pop-card",       "corner-tag",  "stacked-panels",
-					  "guest-minister", "modern-pill", "modern-card"};
+	static const char *const ids[] = {"clean-bar",   "accent-edge",    "split-blocks",   "pop-card",
+					  "corner-tag",  "stacked-panels", "guest-minister", "modern-pill",
+					  "modern-card", "ribbed-name"};
 	for (const char *id : ids)
 		if (t.id == id)
 			return true;

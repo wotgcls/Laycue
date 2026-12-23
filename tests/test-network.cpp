@@ -1,6 +1,7 @@
 #include "check.hpp"
 
 #include "core/adaptive.hpp"
+#include "core/guard.hpp"
 #include "core/health.hpp"
 #include "core/network-settings.hpp"
 #include "core/recommend.hpp"
@@ -410,4 +411,78 @@ TEST_CASE("network adaptive: after failed raises it waits longer before trying a
 		overshoot += kbps > 1400 ? 1 : 0;
 	CHECK(overshoot < 100); // under 6% of the half hour
 	CHECK(run.bitrate.back() <= 1300);
+}
+
+TEST_CASE("stream guard: the live page address from what people type")
+{
+	CHECK_EQ(livePageAddress("@mychurch"), std::string("https://www.youtube.com/@mychurch/live"));
+	CHECK_EQ(livePageAddress(" mychurch "), std::string("https://www.youtube.com/@mychurch/live"));
+	CHECK_EQ(livePageAddress("https://www.youtube.com/@mychurch/streams?x=1"),
+		 std::string("https://www.youtube.com/@mychurch/live"));
+	CHECK_EQ(livePageAddress("youtube.com/channel/UC1234567890123456789012"),
+		 std::string("https://www.youtube.com/channel/UC1234567890123456789012/live"));
+	CHECK_EQ(livePageAddress("UC1234567890123456789012"),
+		 std::string("https://www.youtube.com/channel/UC1234567890123456789012/live"));
+	CHECK(livePageAddress("").empty());
+	CHECK(livePageAddress("https://evil.example/@x").empty());
+	CHECK(livePageAddress("a b\"c").empty());
+}
+
+TEST_CASE("stream guard: reads the live page and never guesses")
+{
+	CHECK(readLivePage("..\"isLive\":true..") == LiveState::Live);
+	CHECK(readLivePage("..\"isLive\":true,\"isLiveNow\":false..") == LiveState::Upcoming);
+	CHECK(readLivePage("<link rel=\"canonical\" href=\"https://www.youtube.com/channel/UCx\">") ==
+	      LiveState::Offline);
+	CHECK(readLivePage("please confirm you are not a robot") == LiveState::Unknown);
+	CHECK(readLivePage("") == LiveState::Unknown);
+}
+
+TEST_CASE("stream guard: alarms once after two offline answers, not on unknown ones")
+{
+	LiveWatch w;
+	w.start();
+	CHECK(!w.add(LiveState::Offline, 60)); // still starting
+	CHECK(!w.add(LiveState::Offline, 120));
+	CHECK(!w.add(LiveState::Live, 180));
+	CHECK(!w.add(LiveState::Unknown, 240));
+	CHECK(!w.add(LiveState::Offline, 300));
+	CHECK(w.add(LiveState::Offline, 360));
+	CHECK(!w.add(LiveState::Offline, 420)); // only once
+	CHECK(!w.add(LiveState::Live, 480));    // back
+	CHECK(!w.add(LiveState::Offline, 540));
+	CHECK(w.add(LiveState::Offline, 600)); // lost again
+	LiveWatch never;
+	never.start();
+	CHECK(!never.add(LiveState::Upcoming, 180));
+	CHECK(never.add(LiveState::Upcoming, 245)); // streaming for four minutes and never went live
+}
+
+TEST_CASE("stream guard: notices when nothing is being sent")
+{
+	StallWatch s;
+	s.start();
+	for (int i = 0; i < StallWatch::kStallSeconds - 1; ++i)
+		CHECK(!s.add(0));
+	CHECK(s.add(0));
+	CHECK(s.stalled());
+	CHECK(!s.add(0));
+	CHECK(!s.add(1000));
+	CHECK(!s.stalled());
+}
+
+TEST_CASE("stream guard: finds risky OBS connection settings")
+{
+	ConnectionSettings s;
+	CHECK(checkConnection(s).empty());
+	s.reconnect = false;
+	s.bindIp = "192.168.1.5";
+	s.videoKbps = 6000;
+	s.uploadMbps = 7.0;
+	const auto issues = checkConnection(s);
+	CHECK_EQ(issues.size(), size_t(3));
+	CHECK(issues[0] == GuardIssue::ReconnectOff);
+	CHECK(issues[1] == GuardIssue::BoundToOneNetwork);
+	CHECK(issues[2] == GuardIssue::BitrateTooHigh);
+	CHECK(!canFix(issues[2]));
 }

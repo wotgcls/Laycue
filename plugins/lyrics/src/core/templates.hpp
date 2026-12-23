@@ -21,6 +21,9 @@ const char *lyricsPackKey(int pack); // locale key of the pack's name
 
 const std::vector<LyricsTemplate> &lyricsTemplates();
 
+// Where the look of the chosen theme pack is kept: the last entry of lyricsTemplates().
+int themeSlot();
+
 // The templates of one pack, as indexes into lyricsTemplates(), in order.
 std::vector<int> templatesOfPack(int pack);
 

@@ -11,6 +11,7 @@
 namespace laycue::lyrics {
 
 struct LyricsSettings {
+	std::string packId;                     // the theme pack the last look came from
 	int templateIndex = 0;                  // which of lyricsTemplates() is in use
 	std::vector<slides::SlideStyle> styles; // one per template, with the operator's changes
 	std::string lastSong;                   // id

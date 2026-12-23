@@ -46,6 +46,7 @@ private:
 	void saveNow();
 	void refreshOptions();
 	void startPause();
+	void publishLook();
 	void reset();
 	void addLayer(bool everywhere);
 	void pickDesign();
@@ -56,6 +57,7 @@ private:
 	std::string target_;
 	ClockStatus status_;
 	laycue::update::Updater updater_{QString::fromUtf8(PLUGIN_VERSION)};
+	bool moreOpen_ = false;
 	bool optionsOpen_ = false;
 	bool building_ = false;
 	QTimer pollTimer_;

@@ -2,7 +2,9 @@
 // and dragging the bar gives the part below (templates, shots, tabs) more room, or less.
 #pragma once
 
+#include <QList>
 #include <QSplitter>
+#include <QString>
 
 namespace laycue::ui {
 
@@ -11,5 +13,13 @@ namespace laycue::ui {
 // the whole.
 QSplitter *stageSplitter(QWidget *top, QWidget *bottom, QWidget *parent, bool scrollBottom = false,
 			 double maxTopShare = 2.0 / 3.0);
+
+// A panel as a few pages with their names in a row on top, and `footer` (the big Show button) under every page, always
+// in view. A page scrolls only if it cannot fit.
+struct PanelPage {
+	QString name;
+	QWidget *content;
+};
+QWidget *panelPages(const QList<PanelPage> &pages, QWidget *footer, QWidget *parent);
 
 } // namespace laycue::ui

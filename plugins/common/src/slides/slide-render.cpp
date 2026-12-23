@@ -13,6 +13,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <mutex>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace laycue::slides {
@@ -59,6 +62,12 @@ QColor blendColour(const QColor &a, const QColor &b, double f)
 QColor onColour(const QColor &c)
 {
 	return c.lightness() > 150 ? QColor(0x10, 0x12, 0x18) : QColor(Qt::white);
+}
+
+// The same for a gold or silver tab: a deep shade of the tab's own colour, or white on a dark one.
+QColor engravedOn(const QColor &c)
+{
+	return qGray(c.rgb()) > 125 ? c.darker(500) : QColor(Qt::white);
 }
 
 // The tall display capitals and the serif only come in one weight each, so the others are not faked.
@@ -188,6 +197,150 @@ void drawCaption(QPainter &p, const QRectF &box, const QString &caption, double 
 	p.drawText(box, int(align | Qt::AlignVCenter), caption);
 }
 
+// ---- Textures -------------------------------------------------------------------------------------------------
+
+// A steady pseudo-random 0..1: the same number for the same place every time, so nothing flickers.
+double steady(int i, int salt)
+{
+	const double v = std::sin(i * 12.9898 + salt * 78.233) * 43758.5453;
+	return v - std::floor(v);
+}
+
+// Fine speckle, made once and tiled.
+const QImage &grainTile()
+{
+	static const QImage tile = [] {
+		QImage t(256, 256, QImage::Format_ARGB32);
+		uint32_t seed = 2463534242u;
+		for (int y = 0; y < t.height(); ++y) {
+			auto *line = reinterpret_cast<QRgb *>(t.scanLine(y));
+			for (int x = 0; x < t.width(); ++x) {
+				seed ^= seed << 13;
+				seed ^= seed >> 17;
+				seed ^= seed << 5;
+				const int v = int(seed & 0xFF);
+				line[x] = v > 127 ? qRgba(255, 255, 255, (v - 127) / 5) : qRgba(0, 0, 0, (127 - v) / 4);
+			}
+		}
+		return t.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+	}();
+	return tile;
+}
+
+// The quiet drawing over a look's colours. `area` is already the painter's clip.
+void drawTexture(QPainter &p, const QRectF &area, const SlideStyle &s, double k)
+{
+	const QColor accent = rgb(s.accent);
+	p.save();
+	p.setPen(Qt::NoPen);
+	switch (Texture(s.texture)) {
+	case Texture::Ribs: {
+		// Upright ribs of glass: each one lit on its left edge and dark on its right.
+		const double w = 34 * k;
+		for (double x = area.left(); x < area.right(); x += w) {
+			QLinearGradient g(x, 0, x + w, 0);
+			g.setColorAt(0.0, QColor(255, 255, 255, 30));
+			g.setColorAt(0.35, QColor(255, 255, 255, 4));
+			g.setColorAt(1.0, QColor(0, 0, 0, 44));
+			p.fillRect(QRectF(x, area.top(), w, area.height()), g);
+		}
+		break;
+	}
+	case Texture::Snow: {
+		const int flakes = std::clamp(int(area.width() * area.height() / (5200 * k * k)), 24, 420);
+		for (int i = 0; i < flakes; ++i) {
+			const QPointF at(area.left() + steady(i, 1) * area.width(),
+					 area.top() + steady(i, 2) * area.height());
+			const double r = (1.6 + steady(i, 3) * steady(i, 3) * 9.0) * k;
+			QRadialGradient g(at, r);
+			g.setColorAt(0.0, QColor(255, 255, 255, 40 + int(steady(i, 4) * 110)));
+			g.setColorAt(1.0, QColor(255, 255, 255, 0));
+			p.setBrush(g);
+			p.drawEllipse(at, r, r);
+		}
+		break;
+	}
+	case Texture::Gold: {
+		// Specks of gold leaf, thicker toward the top edge and the two ends.
+		const int specks = std::clamp(int(area.width() * area.height() / (2600 * k * k)), 40, 700);
+		for (int i = 0; i < specks; ++i) {
+			const double along = steady(i, 1);
+			const double ends = std::abs(along - 0.5) * 2.0;
+			if (steady(i, 5) > 0.25 + ends * 0.75)
+				continue;
+			const QPointF at(area.left() + along * area.width(),
+					 area.top() + std::pow(steady(i, 2), 1.6) * area.height());
+			const double r = (1.0 + steady(i, 3) * 3.2) * k;
+			QColor c = steady(i, 6) > 0.6 ? lighter(accent) : accent;
+			c.setAlpha(80 + int(steady(i, 4) * 170));
+			p.setBrush(c);
+			p.save();
+			p.translate(at);
+			p.rotate(steady(i, 7) * 180.0);
+			p.drawRect(QRectF(-r, -r * 0.6, r * 2, r * 1.2));
+			p.restore();
+		}
+		break;
+	}
+	case Texture::Rays: {
+		const QPointF from(area.left() + area.width() * 0.5, area.top() - area.height() * 0.35);
+		const double reach = std::hypot(area.width(), area.height() * 1.4);
+		for (int i = 0; i < 17; ++i) {
+			const double a = kPi * (0.04 + 0.92 * (i + steady(i, 1) * 0.7) / 17.0);
+			const double half = 0.012 + steady(i, 2) * 0.035;
+			QPolygonF ray;
+			ray << from << from + QPointF(std::cos(a - half), std::sin(a - half)) * reach
+			    << from + QPointF(std::cos(a + half), std::sin(a + half)) * reach;
+			QRadialGradient g(from, reach * 0.8);
+			QColor c = lighter(accent);
+			c.setAlpha(46);
+			g.setColorAt(0.0, c);
+			c.setAlpha(0);
+			g.setColorAt(1.0, c);
+			p.setBrush(g);
+			p.drawPolygon(ray);
+		}
+		break;
+	}
+	case Texture::Waves: {
+		p.setBrush(Qt::NoBrush);
+		for (int i = 0; i < 12; ++i) {
+			QPainterPath wave;
+			const double base = area.top() + area.height() * (0.1 + i * 0.075);
+			wave.moveTo(area.left(), base);
+			for (double x = 0; x <= area.width(); x += 12 * k)
+				wave.lineTo(area.left() + x, base + std::sin(x / (190 * k) + i * 0.32) * 16 * k +
+								     std::sin(x / (77 * k) + i * 0.6) * 5 * k);
+			QColor c = lighter(accent);
+			c.setAlpha(26 + i * 4);
+			p.setPen(QPen(c, 1.6 * k));
+			p.drawPath(wave);
+		}
+		break;
+	}
+	case Texture::Paper: {
+		for (int i = 0; i < 90; ++i) {
+			const QPointF at(area.left() + steady(i, 1) * area.width(),
+					 area.top() + steady(i, 2) * area.height());
+			const double a = steady(i, 3) * kPi, len = (10 + steady(i, 4) * 34) * k;
+			p.setPen(QPen(i % 2 ? QColor(0, 0, 0, 16) : QColor(255, 255, 255, 26), 1.2 * k));
+			p.drawLine(at, at + QPointF(std::cos(a), std::sin(a)) * len);
+		}
+		break;
+	}
+	case Texture::None:
+	default:
+		break;
+	}
+	if (s.texture == int(Texture::Grain) || s.texture == int(Texture::Paper)) {
+		const QImage &tile = grainTile();
+		for (double y = area.top(); y < area.bottom(); y += tile.height())
+			for (double x = area.left(); x < area.right(); x += tile.width())
+				p.drawImage(QPointF(x, y), tile);
+	}
+	p.restore();
+}
+
 // Paints the style's background into `area` (clipped to `shape` when given).
 void paintFill(QPainter &p, const QRectF &area, const QPainterPath &shape, const SlideStyle &s, const QImage &picture,
 	       double fadeTo = 0.32)
@@ -211,18 +364,27 @@ void paintFill(QPainter &p, const QRectF &area, const QPainterPath &shape, const
 			const QRectF target(area.center().x() - size.width() / 2.0,
 					    area.center().y() - size.height() / 2.0, size.width(), size.height());
 			p.drawImage(target, picture);
-			p.fillRect(area, QColor(0, 0, 0, 70)); // a little darker, so the words always read
+			// Darker, so the words always read: more on a slim bar, where the picture is cropped close to them.
+			p.fillRect(area, QColor(0, 0, 0, s.layout == int(Layout::FullScreen) ? 70 : 128));
 			break;
 		}
 		[[fallthrough]];
 	case Fill::Gradient:
 	default: {
-		QLinearGradient g(area.topLeft(), area.bottomRight());
+		const QPointF end = s.direction == int(Direction::Down)     ? area.bottomLeft()
+				    : s.direction == int(Direction::Across) ? area.topRight()
+									    : area.bottomRight();
+		QLinearGradient g(area.topLeft(), end);
 		g.setColorAt(0, rgb(s.color1));
 		g.setColorAt(1, rgb(s.color2));
 		p.fillRect(area, g);
 		break;
 	}
+	}
+	if (s.fill != int(Fill::None) && s.texture != int(Texture::None)) {
+		if (shape.isEmpty())
+			p.setClipRect(area);
+		drawTexture(p, area, s, p.viewport().height() / 1080.0);
 	}
 	p.restore();
 	// A straight band (no shape, under half the screen tall) blends into what is behind it: its top takes
@@ -617,6 +779,59 @@ Geometry geometryOf(const SlideStyle &s, bool hasCaption, int W, int H)
 		g.maxPx = 38 * k * size;
 		g.minPx = 16 * k;
 		g.weight = 700;
+		break;
+	}
+	case Layout::TabBar: {
+		// A short verse gets a slim bar, a long one shrinks to fit: the bar itself never jumps about.
+		g.area = QRectF(W * 0.053, H * 0.742, W * 0.915, H * 0.208);
+		g.radius = 18 * k;
+		g.text = QRectF(g.area.left() + 46 * k, g.area.top() + 28 * k, g.area.width() - 92 * k,
+				g.area.height() - (hasCaption ? 84 : 52) * k);
+		g.caption = QRectF(g.area.left() + 46 * k, g.area.bottom() - 52 * k, g.area.width() - 92 * k, 40 * k);
+		g.maxPx = 50 * k * size;
+		g.minPx = 18 * k;
+		g.weight = 600;
+		placeDecor(g, s, g.area, g.area.height() * 0.8, 24 * k, true);
+		break;
+	}
+	case Layout::CutBar:
+	case Layout::Notch: {
+		// The bar is measured from the words when drawn; this is the room it may take.
+		const bool notch = s.layout == int(Layout::Notch);
+		g.area = QRectF(W * 0.08, H * 0.74, W * 0.84, H * 0.20);
+		g.text = g.area.adjusted((notch ? 48 : 70) * k, 10 * k, (notch ? -84 : -70) * k, -10 * k);
+		g.maxPx = (notch ? 44 : 50) * k * size;
+		g.minPx = 18 * k;
+		g.weight = notch ? 700 : 800;
+		break;
+	}
+	case Layout::SidePanel: {
+		const double w = W * 0.30, inset = W * 0.018;
+		g.area = QRectF(s.align == int(Align::Right) ? W - inset - w : inset, H * 0.05, w, H * 0.90);
+		g.radius = 20 * k;
+		const double head = s.label.empty() ? 44 * k : 130 * k;
+		g.text = QRectF(g.area.left() + 40 * k, g.area.top() + head, w - 80 * k,
+				g.area.height() - head - (hasCaption ? 120 : 44) * k);
+		g.caption = QRectF(g.area.left() + 40 * k, g.area.bottom() - 92 * k, w - 80 * k, 56 * k);
+		g.maxPx = 60 * k * size;
+		g.minPx = 20 * k;
+		break;
+	}
+	case Layout::SideFade: {
+		const double w = W * 0.38;
+		g.area = QRectF(0, 0, W, H);
+		g.text = QRectF(s.align == int(Align::Right) ? W * 0.94 - w : W * 0.06, H * 0.20, w, H * 0.56);
+		g.caption = QRectF(g.text.left(), H * 0.80, w, 44 * k);
+		g.maxPx = 54 * k * size;
+		g.minPx = 20 * k;
+		break;
+	}
+	case Layout::TopReference: {
+		g.area = QRectF(0, H * 0.52, W, H * 0.48);
+		g.text = QRectF(W * 0.14, H * 0.745, W * 0.72, H * 0.20);
+		g.caption = QRectF(W * 0.14, H * 0.67, W * 0.72, H * 0.07);
+		g.maxPx = 42 * k * size;
+		g.minPx = 18 * k;
 		break;
 	}
 	case Layout::LowerThird:
@@ -1209,6 +1424,227 @@ QRectF backdropArea(const SlideStyle &s, const Geometry &g, int W, int H)
 	return g.area;
 }
 
+// ---- TabBar, CutBar, Notch, SidePanel, SideFade, TopReference -------------------------------------------------
+
+// The round badge: the church's own logo cropped to a circle, or a small cross when none is chosen.
+void drawBadge(QPainter &p, const QPointF &centre, double radius, const SlideStyle &s)
+{
+	static std::mutex mutex; // the panel and the picture both draw badges, on different threads
+	static std::string loadedPath;
+	static QImage loaded;
+	QImage logo;
+	if (!s.badge.empty()) {
+		std::lock_guard<std::mutex> lock(mutex);
+		if (loadedPath != s.badge) {
+			loadedPath = s.badge;
+			loaded = QImage(QString::fromStdString(s.badge));
+			if (!loaded.isNull() && std::max(loaded.width(), loaded.height()) > 512)
+				loaded = loaded.scaled(512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+		}
+		logo = loaded;
+	}
+	const QColor accent = rgb(s.accent);
+	p.save();
+	p.setPen(Qt::NoPen);
+	QRadialGradient face(centre - QPointF(radius * 0.3, radius * 0.4), radius * 1.7);
+	face.setColorAt(0.0, lighter(accent));
+	face.setColorAt(0.55, accent);
+	face.setColorAt(1.0, accent.darker(170));
+	p.setBrush(face);
+	p.drawEllipse(centre, radius, radius);
+	if (!logo.isNull()) {
+		QPainterPath round;
+		round.addEllipse(centre, radius * 0.94, radius * 0.94);
+		p.setClipPath(round);
+		const QSizeF size = QSizeF(logo.size()).scaled(radius * 1.88, radius * 1.88, Qt::KeepAspectRatio);
+		p.drawImage(QRectF(centre.x() - size.width() / 2, centre.y() - size.height() / 2, size.width(),
+				   size.height()),
+			    logo);
+	} else {
+		const QColor ink = engravedOn(accent);
+		p.setBrush(Qt::NoBrush);
+		p.setPen(QPen(ink, radius * 0.06));
+		p.drawEllipse(centre, radius * 0.80, radius * 0.80);
+		p.fillRect(QRectF(centre.x() - radius * 0.07, centre.y() - radius * 0.48, radius * 0.14, radius * 0.96),
+			   ink);
+		p.fillRect(QRectF(centre.x() - radius * 0.32, centre.y() - radius * 0.22, radius * 0.64, radius * 0.14),
+			   ink);
+	}
+	p.restore();
+}
+
+void drawTabBar(QPainter &p, const Geometry &g, const SlideStyle &s, const QString &text, const QFont &words,
+		const QString &caption, const QImage &picture, double k)
+{
+	const bool bare = s.fill == int(Fill::None);
+	const QColor accent = rgb(s.accent);
+	QPainterPath bar;
+	bar.addRoundedRect(g.area, g.radius, g.radius);
+	paintFill(p, g.area, bar, s, picture);
+	const QString label = QString::fromStdString(s.label).trimmed().toUpper();
+	if (!label.isEmpty()) {
+		const double tabH = 68 * k, badge = 52 * k;
+		QFont f = spaced(fontOf(32 * k, 500), 122);
+		const double tabW = QFontMetricsF(f).horizontalAdvance(label) + badge + 74 * k;
+		const QRectF tab(g.area.left() + 8 * k, g.area.top() - tabH + 14 * k, tabW, tabH);
+		QLinearGradient gold(tab.topLeft(), tab.topRight());
+		gold.setColorAt(0.0, accent.darker(118));
+		gold.setColorAt(0.45, lighter(accent));
+		gold.setColorAt(1.0, accent.darker(108));
+		QPainterPath shape;
+		shape.addRoundedRect(tab, 4 * k, 4 * k);
+		p.fillPath(shape, gold);
+		p.setFont(f);
+		p.setPen(engravedOn(accent));
+		p.drawText(tab.adjusted(badge + 22 * k, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, label);
+		drawBadge(p, QPointF(tab.left() + 6 * k, tab.center().y() + 4 * k), badge, s);
+	}
+	drawText(p, g.text, text, words, rgb(s.text), k, bare, s.align);
+	QColor reference = lighter(accent);
+	drawCaption(p, g.caption, caption, 27 * k, reference, Qt::AlignRight, k, bare);
+}
+
+// A slim bar cut at an angle at both ends, with short dark stripes in two of its corners.
+void drawCutBar(QPainter &p, const Geometry &g, const SlideStyle &s, const QString &text, const QFont &words,
+		const QImage &picture, double k)
+{
+	const bool bare = s.fill == int(Fill::None);
+	// As wide as the words need, so a short line sits on a short bar.
+	const QRectF need = QFontMetricsF(words).boundingRect(
+		g.text, int(horizontal(s.align) | Qt::AlignVCenter | Qt::TextWordWrap), text);
+	const double w = std::clamp(need.width() + 190 * k, 420 * k, g.area.width());
+	const double x = s.align == int(Align::Left)    ? g.area.left()
+			 : s.align == int(Align::Right) ? g.area.right() - w
+							: g.area.center().x() - w / 2.0;
+	const double h = std::clamp(need.height() + 40 * k, 84 * k, g.area.height());
+	const QRectF bar(x, g.area.bottom() - h, w, h);
+	const double cut = 30 * k;
+	QPainterPath shape;
+	shape.moveTo(bar.left() + cut, bar.top());
+	shape.lineTo(bar.right(), bar.top());
+	shape.lineTo(bar.right(), bar.bottom() - cut);
+	shape.lineTo(bar.right() - cut, bar.bottom());
+	shape.lineTo(bar.left(), bar.bottom());
+	shape.lineTo(bar.left(), bar.top() + cut);
+	shape.closeSubpath();
+	paintFill(p, bar, shape, s, picture);
+	if (!bare) {
+		p.save();
+		p.setClipPath(shape);
+		const QColor stripe = rgb(s.accent);
+		for (int i = 0; i < 3; ++i) {
+			const double at = (52 + i * 20) * k;
+			p.setPen(QPen(stripe, 8 * k));
+			p.drawLine(bar.topLeft() + QPointF(-10 * k, at), bar.topLeft() + QPointF(at, -10 * k));
+			p.drawLine(bar.bottomRight() - QPointF(-10 * k, at), bar.bottomRight() - QPointF(at, -10 * k));
+		}
+		p.restore();
+	}
+	drawText(p, bar.adjusted(70 * k, 6 * k, -70 * k, -6 * k), text, words, rgb(s.text), k, bare, s.align);
+}
+
+// A slim bar whose right end sweeps down in a curve, with a thin line of the second colour along that curve.
+void drawNotch(QPainter &p, const Geometry &g, const SlideStyle &s, const QString &text, const QFont &words,
+	       const QImage &picture, double k)
+{
+	const bool bare = s.fill == int(Fill::None);
+	const QRectF need = QFontMetricsF(words).boundingRect(
+		g.text, int(horizontal(s.align) | Qt::AlignVCenter | Qt::TextWordWrap), text);
+	const double w = std::clamp(need.width() + 220 * k, 460 * k, g.area.width());
+	const double h = std::clamp(need.height() + 36 * k, 80 * k, g.area.height());
+	const double x = s.align == int(Align::Left)    ? g.area.left()
+			 : s.align == int(Align::Right) ? g.area.right() - w
+							: g.area.center().x() - w / 2.0;
+	const QRectF bar(x, g.area.bottom() - h, w, h);
+	const double curve = 84 * k, r = 10 * k;
+	const auto outline = [&](double grow) {
+		QPainterPath path;
+		path.moveTo(bar.left() + r, bar.top());
+		path.lineTo(bar.right() - curve + grow, bar.top());
+		path.cubicTo(bar.right() - curve * 0.35 + grow, bar.top(), bar.right() - curve * 0.55 + grow,
+			     bar.bottom(), bar.right() + grow, bar.bottom());
+		path.lineTo(bar.left() + r, bar.bottom());
+		path.quadTo(bar.left(), bar.bottom(), bar.left(), bar.bottom() - r);
+		path.lineTo(bar.left(), bar.top() + r);
+		path.quadTo(bar.left(), bar.top(), bar.left() + r, bar.top());
+		path.closeSubpath();
+		return path;
+	};
+	if (!bare)
+		p.fillPath(outline(12 * k), rgb(s.accent));
+	paintFill(p, bar, outline(0), s, picture);
+	drawText(p, bar.adjusted(48 * k, 4 * k, -curve, -4 * k), text, words, rgb(s.text), k, bare, s.align);
+}
+
+void drawSidePanel(QPainter &p, const Geometry &g, const SlideStyle &s, const QString &text, const QFont &words,
+		   const QString &caption, const QImage &picture, double k)
+{
+	const bool bare = s.fill == int(Fill::None);
+	const QColor accent = rgb(s.accent);
+	QPainterPath panel;
+	panel.addRoundedRect(g.area, g.radius, g.radius);
+	paintFill(p, g.area, panel, s, picture);
+	const QString label = QString::fromStdString(s.label).trimmed().toUpper();
+	if (!label.isEmpty()) {
+		const QRectF head(g.area.left(), g.area.top(), g.area.width(), 92 * k);
+		p.save();
+		p.setClipPath(panel);
+		p.fillRect(head, accent);
+		p.restore();
+		const QRectF room = head.adjusted(20 * k, 0, -20 * k, 0);
+		p.setFont(fitFont(label, room, 40 * k, 18 * k, 700, int(Align::Centre), 114));
+		p.setPen(engravedOn(accent));
+		p.drawText(room, Qt::AlignCenter, label);
+	}
+	drawText(p, g.text, text, words, rgb(s.text), k, bare, s.align);
+	drawCaption(p, g.caption, caption, 32 * k, accent, horizontal(s.align), k, bare);
+}
+
+// The picture darkens softly from the words' side. No box: only light and dark.
+void drawSideFade(QPainter &p, const Geometry &g, const SlideStyle &s, const QString &text, const QFont &words,
+		  const QString &caption, int W, int H, double k)
+{
+	const bool right = s.align == int(Align::Right);
+	const bool bare = s.fill == int(Fill::None);
+	if (!bare) {
+		const double reach = W * 0.62;
+		QLinearGradient dark(right ? W : 0, 0, right ? W - reach : reach, 0);
+		QColor c = rgb(s.color1);
+		for (const auto &[at, alpha] : {std::pair<double, int>{0.0, 225}, {0.35, 185}, {0.7, 70}, {1.0, 0}}) {
+			c.setAlpha(alpha);
+			dark.setColorAt(at, c);
+		}
+		p.fillRect(QRectF(0, 0, W, H), dark);
+	}
+	const int side = right ? int(Align::Right) : int(Align::Left);
+	const QRectF placed = drawText(p, g.text, text, words, rgb(s.text), k, bare, side);
+	const double y = placed.bottom() + 22 * k;
+	if (!bare && s.line != int(AccentLine::None))
+		p.fillRect(QRectF(right ? g.text.right() - 70 * k : g.text.left(), y, 70 * k, 5 * k), rgb(s.accent));
+	drawCaption(p, QRectF(g.text.left(), y + 16 * k, g.text.width(), 44 * k), caption, 30 * k, rgb(s.accent),
+		    right ? Qt::AlignRight : Qt::AlignLeft, k, bare);
+}
+
+void drawTopReference(QPainter &p, const Geometry &g, const SlideStyle &s, const QString &text, const QFont &words,
+		      const QString &caption, int W, int H, double k)
+{
+	const bool bare = s.fill == int(Fill::None);
+	if (!bare) {
+		const double top = H * 0.52;
+		QLinearGradient dark(0, top, 0, H);
+		QColor c = rgb(s.color1);
+		for (const auto &[at, alpha] : {std::pair<double, int>{0.0, 0}, {0.35, 90}, {0.7, 205}, {1.0, 245}}) {
+			c.setAlpha(alpha);
+			dark.setColorAt(at, c);
+		}
+		p.fillRect(QRectF(0, top, W, H - top), dark);
+	}
+	const QRectF placed = drawText(p, g.text, text, words, rgb(s.text), k, bare, s.align);
+	// The reference rides just above the first line, wherever a short or long verse puts it.
+	const QRectF ref(g.text.left(), placed.top() - 74 * k, g.text.width(), 62 * k);
+	drawCaption(p, ref, caption.toUpper(), 46 * k, rgb(s.accent), horizontal(s.align), k, bare);
+}
+
 } // namespace
 
 void loadSlideFonts()
@@ -1449,7 +1885,7 @@ QImage renderSlide(const SlideRequest &r)
 			QPainterPath pp;
 			pp.addRoundedRect(pill, 20 * k, 20 * k);
 			p.fillPath(pp, accent);
-			p.setPen(onColour(accent));
+			p.setPen(engravedOn(accent));
 			p.drawText(pill, Qt::AlignCenter, r.caption);
 		}
 		drawText(p, g.text, text, words, textColour, k, bare, s.align);
@@ -1472,7 +1908,7 @@ QImage renderSlide(const SlideRequest &r)
 			tg.setColorAt(1, accent.darker(130));
 			p.fillRect(tab, tg);
 			p.setFont(tabFont);
-			p.setPen(onColour(accent));
+			p.setPen(engravedOn(accent));
 			p.drawText(tab, Qt::AlignCenter, r.caption);
 		}
 		drawText(p, g.text, text, words, textColour, k, bare, s.align);
@@ -1488,7 +1924,7 @@ QImage renderSlide(const SlideRequest &r)
 			QFont ref = fitFont(r.caption, box, 46 * k, 16 * k, 700, int(Align::Left));
 			ref.setItalic(true);
 			p.setFont(ref);
-			p.setPen(onColour(accent));
+			p.setPen(engravedOn(accent));
 			p.drawText(box, int(Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap), r.caption);
 		}
 		drawText(p, g.text, text, words, textColour, k, bare, s.align);
@@ -1595,6 +2031,24 @@ QImage renderSlide(const SlideRequest &r)
 		drawLaurel(p, QPointF(placed.right() + 26 * k, baseY), leaf, true, laurel);
 		break;
 	}
+	case Layout::TabBar:
+		drawTabBar(p, g, s, text, words, r.caption, r.picture, k);
+		break;
+	case Layout::CutBar:
+		drawCutBar(p, g, s, text, words, r.picture, k);
+		break;
+	case Layout::Notch:
+		drawNotch(p, g, s, text, words, r.picture, k);
+		break;
+	case Layout::SidePanel:
+		drawSidePanel(p, g, s, text, words, r.caption, r.picture, k);
+		break;
+	case Layout::SideFade:
+		drawSideFade(p, g, s, text, words, r.caption, W, H, k);
+		break;
+	case Layout::TopReference:
+		drawTopReference(p, g, s, text, words, r.caption, W, H, k);
+		break;
 	case Layout::LowerThird:
 	default: {
 		// The band runs to the bottom of the frame: the gradient fills the lower edge of the screen instead

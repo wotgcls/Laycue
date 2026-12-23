@@ -1,0 +1,108 @@
+#include "packs/pack-link.hpp"
+
+#include "packs/pack-file.hpp"
+
+#include <obs-frontend-api.h>
+#include <obs-module.h>
+
+#include <QDynamicPropertyChangeEvent>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QVariant>
+#include <QWidget>
+
+namespace laycue::packs {
+
+namespace {
+
+constexpr const char *kProperty = "laycueThemePack";
+constexpr const char *kLookPrefix = "laycueLook_";
+
+QWidget *mainWindow()
+{
+	return static_cast<QWidget *>(obs_frontend_get_main_window());
+}
+
+class Listener : public QObject {
+public:
+	Listener(QObject *parent, std::function<void(const ThemePack &)> use) : QObject(parent), use_(std::move(use))
+	{
+		if (QWidget *window = mainWindow())
+			window->installEventFilter(this);
+	}
+
+protected:
+	bool eventFilter(QObject *object, QEvent *event) override
+	{
+		if (event->type() == QEvent::DynamicPropertyChange &&
+		    static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == kProperty) {
+			try {
+				ThemePack pack;
+				QString error;
+				const QByteArray json = object->property(kProperty).toByteArray();
+				if (!json.isEmpty() && fromJson(json, QString(), pack, error))
+					use_(pack);
+			} catch (...) {
+				blog(LOG_ERROR, "Laycue: a panel could not take on the theme pack");
+			}
+		}
+		return QObject::eventFilter(object, event);
+	}
+
+private:
+	std::function<void(const ThemePack &)> use_;
+};
+
+} // namespace
+
+void applyPack(const ThemePack &pack)
+{
+	if (QWidget *window = mainWindow()) {
+		window->setProperty(kProperty, QByteArray()); // so choosing the same pack again is heard too
+		window->setProperty(kProperty, toJson(pack, false));
+	}
+}
+
+void onPackApplied(QObject *parent, std::function<void(const ThemePack &)> use)
+{
+	new Listener(parent, std::move(use));
+}
+
+void publishLook(const char *what, const QByteArray &json)
+{
+	if (QWidget *window = mainWindow())
+		window->setProperty((QByteArray(kLookPrefix) + what).constData(), json);
+}
+
+ThemePack currentLook()
+{
+	ThemePack pack = builtInPacks().front();
+	QWidget *window = mainWindow();
+	if (!window)
+		return pack;
+	QString error;
+	const QByteArray last = window->property(kProperty).toByteArray();
+	if (!last.isEmpty())
+		fromJson(last, QString(), pack, error);
+	const auto look = [window](const char *what) {
+		return window->property((QByteArray(kLookPrefix) + what).constData()).toByteArray();
+	};
+	styleFromJson(look("lyrics"), pack.lyrics);
+	styleFromJson(look("scripture"), pack.scripture);
+	const QJsonObject title = QJsonDocument::fromJson(look("title")).object();
+	if (!title.isEmpty()) {
+		pack.title.clear();
+		for (auto it = title.begin(); it != title.end(); ++it)
+			pack.title[it.key().toStdString()] = it.value().toString().toStdString();
+	}
+	const QJsonObject clock = QJsonDocument::fromJson(look("clock")).object();
+	if (!clock.isEmpty()) {
+		pack.clock.design = clock["design"].toInt(pack.clock.design);
+		pack.clock.text = uint32_t(clock["text"].toInt(int(pack.clock.text)));
+		pack.clock.accent = uint32_t(clock["accent"].toInt(int(pack.clock.accent)));
+		pack.clock.panel = uint32_t(clock["panel"].toInt(int(pack.clock.panel)));
+	}
+	return pack;
+}
+
+} // namespace laycue::packs

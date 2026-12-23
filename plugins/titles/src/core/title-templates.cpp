@@ -842,6 +842,50 @@ std::vector<TitleTemplate> buildAll()
 		all.push_back(t);
 	}
 
+	// ---- Conference: the name bars big gatherings use ----
+	{
+		// Ribs of lit glass running from the first colour into the second: name and "Now ministering".
+		auto t = make("ribbed-name", Category::People,
+			      {rgb(0x4B, 0x2B, 0xF0), rgb(0xFF, 0x7A, 0x45), kWhite, kWhite}, F::BarlowSemiBold,
+			      F::BarlowSemiBold, M::Wipe, M::Wipe);
+		t.palette.shape2 = rgb(0xC9, 0x9A, 0xF5);
+		t.usesShape2 = true;
+		all.push_back(t);
+	}
+	{
+		// A band across the whole picture: the event's logo at one end, the name in tall letters in the middle and
+		// the theme glowing at the other end.
+		auto t = make("event-band", Category::People,
+			      {rgb(0x12, 0x15, 0x6B), rgb(0xB0, 0x16, 0x18), kWhite, kCream}, F::Anton,
+			      F::BarlowCondensedMedium, M::Rise, M::Fade);
+		t.palette.shape2 = rgb(0xFF, 0xD8, 0x6B);
+		t.usesLine2 = false;
+		t.usesTag = true;
+		t.usesNote = true;
+		t.usesLogo = true;
+		t.usesShape2 = true;
+		all.push_back(t);
+	}
+	{
+		// The session, small in the top corner: "Day 3" and "Morning".
+		auto t = make("session-chip", Category::Live,
+			      {rgb(0x4B, 0x2B, 0xF0), rgb(0xFF, 0x7A, 0x45), kWhite, kWhite}, F::BarlowSemiBold,
+			      F::BarlowRegular, M::Wipe, M::Fade);
+		t.anchorTop = true;
+		all.push_back(t);
+	}
+	{
+		// The whole picture turns to one colour with the speaker's name stacked as large as it goes.
+		auto t = make("speaker-wall", Category::People,
+			      {rgb(0xC4, 0x12, 0x1E), rgb(0x7D, 0xF0, 0xC4), rgb(0xF0, 0xE4, 0xE2),
+			       rgb(0xF0, 0xE4, 0xE2)},
+			      F::OutfitExtraBold, F::OutfitSemiBold, M::Wipe, M::Wipe);
+		t.usesTag = true;
+		t.fullHeight = true;
+		t.holdSeconds = 6.0;
+		all.push_back(t);
+	}
+
 	return all;
 }
 

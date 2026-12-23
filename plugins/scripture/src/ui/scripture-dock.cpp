@@ -1,5 +1,8 @@
 #include "ui/scripture-dock.hpp"
 
+#include "packs/pack-file.hpp"
+#include "packs/pack-link.hpp"
+#include "slides/look-picker.hpp"
 #include "core/books.hpp"
 #include "core/reference.hpp"
 #include "core/templates.hpp"
@@ -142,9 +145,8 @@ void ScriptureDock::build()
 	toast_->hide();
 	contentLayout->addWidget(toast_, 0, Qt::AlignHCenter);
 
-	// Two parts with a bar between them, like the other panels: on top the version, the type box, the chapter
-	// (scrolling inside its own box) and Show / Hide, all in one view; below, the looks and saved verses. Drag the
-	// bar down to see more of the chapter.
+	// Three pages with the big Show button under all of them: the verses (version, type box, the chapter scrolling
+	// inside its own box), the saved ones, and the looks as pictures.
 	auto *top = new QWidget(content);
 	auto *v = new QVBoxLayout(top);
 	v->setContentsMargins(8, 8, 8, 4);
@@ -153,14 +155,12 @@ void ScriptureDock::build()
 
 	auto *header = new QHBoxLayout();
 	header->setSpacing(size::gapSmall);
-	header->addWidget(innerLabel(page, lt("Laycue.Scripture.Heading"), 17, 700, color::cream));
-	header->addStretch(1);
+	presence_ = innerLabel(page, QString(), 12, 500, color::textTertiary);
+	header->addWidget(presence_, 1);
 	status_ = innerLabel(page, QString(), 12, 600, color::textTertiary);
 	status_->setWordWrap(false);
 	header->addWidget(status_);
 	v->addLayout(header);
-	presence_ = innerLabel(page, QString(), 12, 500, color::textTertiary);
-	v->addWidget(presence_);
 
 	// The working card: version, the type box, the verse and its neighbours, the main buttons.
 	auto *stage = new Surface(2, page);
@@ -240,34 +240,36 @@ void ScriptureDock::build()
 	quick_ = new slides::QuickBar(false, stage);
 	connect(quick_, &slides::QuickBar::fullScreenChosen, this, [this](bool full) {
 		applyQuick(slides::withFullScreen(settings_.styles[size_t(settings_.templateIndex)], full,
-						  scriptureTemplates()[size_t(settings_.templateIndex)].style));
+						  originalLook()));
 	});
 	connect(quick_, &slides::QuickBar::backgroundChosen, this, [this](bool on) {
-		applyQuick(slides::withBackground(settings_.styles[size_t(settings_.templateIndex)], on,
-						  scriptureTemplates()[size_t(settings_.templateIndex)].style));
+		applyQuick(
+			slides::withBackground(settings_.styles[size_t(settings_.templateIndex)], on, originalLook()));
 	});
 	connect(quick_, &slides::QuickBar::colourChosen, this, [this](uint32_t rgb) {
 		applyQuick(slides::withColour(settings_.styles[size_t(settings_.templateIndex)], rgb));
 	});
 	s->addWidget(quick_);
 
-	auto *buttons = new QHBoxLayout();
+	// The big button and the two arrows sit under every page, so they never scroll away.
+	auto *footer = new QWidget(content);
+	auto *buttons = new QHBoxLayout(footer);
+	buttons->setContentsMargins(size::margin, 6, size::margin, 10);
 	buttons->setSpacing(size::gapSmall);
-	auto *previous = button(stage, QStringLiteral("◀"), "laycueSecondary");
+	auto *previous = button(footer, QStringLiteral("◀"), "laycueSecondary");
 	previous->setAccessibleName(lt("Laycue.Scripture.Previous"));
 	previous->setToolTip(lt("Laycue.Scripture.Previous"));
 	connect(previous, &QAbstractButton::clicked, this, [this]() { step(-1); });
 	buttons->addWidget(previous);
-	showButton_ = button(stage, lt("Laycue.Scripture.Show"), "laycuePrimary");
+	showButton_ = button(footer, lt("Laycue.Scripture.Show"), "laycuePrimary");
 	showButton_->setMinimumHeight(size::touch);
 	connect(showButton_, &QAbstractButton::clicked, this, &ScriptureDock::toggleShown);
 	buttons->addWidget(showButton_, 1);
-	auto *next = button(stage, QStringLiteral("▶"), "laycueSecondary");
+	auto *next = button(footer, QStringLiteral("▶"), "laycueSecondary");
 	next->setAccessibleName(lt("Laycue.Scripture.Next"));
 	next->setToolTip(lt("Laycue.Scripture.Next"));
 	connect(next, &QAbstractButton::clicked, this, [this]() { step(1); });
 	buttons->addWidget(next);
-	s->addLayout(buttons);
 	v->addWidget(stage, 1);
 
 	auto *bottom = new QWidget(content);
@@ -275,66 +277,14 @@ void ScriptureDock::build()
 	v->setContentsMargins(8, 4, 8, 12);
 	v->setSpacing(size::gapSmall + 2);
 	page = bottom;
-	// The verses come first: the top part opens at most of the panel's height, the looks below it.
-	contentLayout->addWidget(stageSplitter(top, bottom, content, true, 0.85), 1);
-
-	// How it looks on screen.
-	v->addWidget(label(page, lt("Laycue.Scripture.Look"), 11, 600, color::textTertiary));
-	// Packs: sets of templates that suit one theme. Choose a pack, then one of its templates.
-	packs_ = new Segmented(page);
-	QStringList packNames;
-	for (int p = 0; p < kScripturePackCount; ++p)
-		packNames << lt(scripturePackKey(p));
-	packs_->setItems(packNames);
-	connect(packs_, &Segmented::changed, this, [this](int pack) {
-		const std::vector<int> members = templatesOfPack(pack);
-		if (!members.empty())
-			useTemplate(members.front());
-	});
-	v->addWidget(packs_);
-	templates_ = new Segmented(page);
-	connect(templates_, &Segmented::changed, this, [this](int position) {
-		if (position >= 0 && position < int(packMembers_.size()))
-			useTemplate(packMembers_[size_t(position)]);
-	});
-	v->addWidget(templates_);
-	showTemplates();
-	// Every template can be changed: background (colour, gradient or picture), colours and text size.
-	editRow_ = new RowButton(page);
-	editRow_->setTitle(lt("Laycue.Slides.EditLook"));
-	editRow_->setOpen(true);
-	v->addWidget(editRow_);
-	slides::StyleEditor::Options options;
-	options.accentLabel = lt("Laycue.Scripture.ReferenceColour");
-	using slides::Decor;
-	options.decors = {int(Decor::None), int(Decor::OpenBible), int(Decor::GlowBible), int(Decor::Scroll),
-			  int(Decor::Dove), int(Decor::Cross),     int(Decor::Sunrise)};
-	editor_ = new slides::StyleEditor(options, page);
-	editor_->setStyle(settings_.styles[size_t(settings_.templateIndex)]);
-	connect(editor_, &slides::StyleEditor::changed, this, [this](const slides::SlideStyle &style) {
-		settings_.styles[size_t(settings_.templateIndex)] = style;
-		save();
-		push();
-		refreshQuick();
-	});
-	connect(editor_, &slides::StyleEditor::resetRequested, this, [this]() {
-		settings_.styles[size_t(settings_.templateIndex)] =
-			scriptureTemplates()[size_t(settings_.templateIndex)].style;
-		editor_->setStyle(settings_.styles[size_t(settings_.templateIndex)]);
-		save();
-		push();
-		refreshQuick();
-	});
-	connect(editRow_, &RowButton::clicked, this, [this]() {
-		editor_->setVisible(!editor_->isVisible());
-		editRow_->setOpen(editor_->isVisible());
-	});
-	v->addWidget(editor_);
-
+	auto *savedPage = new QWidget(content);
+	auto *sv = new QVBoxLayout(savedPage);
+	sv->setContentsMargins(8, 8, 8, 12);
+	sv->setSpacing(size::gapSmall + 2);
 	// Saved scriptures: the ones read every week.
 	auto *savedHeader = new QHBoxLayout();
-	savedHeader->addWidget(label(page, lt("Laycue.Scripture.Saved"), 11, 600, color::textTertiary), 1);
-	auto *saveThis = button(page, lt("Laycue.Scripture.SaveThis"), "laycueSecondary");
+	savedHeader->addWidget(label(savedPage, lt("Laycue.Scripture.Saved"), 11, 600, color::textTertiary), 1);
+	auto *saveThis = button(savedPage, lt("Laycue.Scripture.SaveThis"), "laycueSecondary");
 	connect(saveThis, &QAbstractButton::clicked, this, [this]() {
 		if (!current_.valid()) {
 			toast(lt("Laycue.Scripture.NothingToSave"));
@@ -350,14 +300,70 @@ void ScriptureDock::build()
 		toast(lt("Laycue.Scripture.SavedToast").arg(qs(label)));
 	});
 	savedHeader->addWidget(saveThis);
-	v->addLayout(savedHeader);
-	auto *savedBox = new QWidget(page);
+	sv->addLayout(savedHeader);
+	auto *savedBox = new QWidget(savedPage);
 	savedLayout_ = new QVBoxLayout(savedBox);
 	savedLayout_->setContentsMargins(0, 0, 0, 0);
 	savedLayout_->setSpacing(4);
-	v->addWidget(savedBox);
+	sv->addWidget(savedBox);
+	sv->addStretch(1);
 	rebuildSaved();
-	v->addWidget(new UpdateCard(updater_, page));
+	contentLayout->addWidget(panelPages({{lt("Laycue.Scripture.PageVerses"), top},
+					     {lt("Laycue.Scripture.PageSaved"), savedPage},
+					     {lt("Laycue.Packs.Looks"), bottom}},
+					    footer, content),
+				 1);
+
+	// How it looks on screen.
+	QStringList names;
+	for (int i = 0; i < themeSlot(); ++i)
+		names << lt(scriptureTemplates()[size_t(i)].nameKey);
+	looks_ = new slides::LookPicker(slides::LookPicker::Kind::Scripture, names, page);
+	connect(looks_, &slides::LookPicker::lookChosen, this, &ScriptureDock::useTemplate);
+	connect(looks_, &slides::LookPicker::packChosen, this, &ScriptureDock::usePack);
+	v->addWidget(looks_);
+	showTemplates();
+	// Every template can be changed: background (colour, gradient or picture), colours and text size.
+	editRow_ = new RowButton(page);
+	editRow_->setTitle(lt("Laycue.Slides.EditLook"));
+	editRow_->setOpen(false); // folded away: choosing a picture is enough for most
+	v->addWidget(editRow_);
+	slides::StyleEditor::Options options;
+	options.accentLabel = lt("Laycue.Scripture.ReferenceColour");
+	using slides::Decor;
+	options.decors = {int(Decor::None), int(Decor::OpenBible), int(Decor::GlowBible), int(Decor::Scroll),
+			  int(Decor::Dove), int(Decor::Cross),     int(Decor::Sunrise)};
+	editor_ = new slides::StyleEditor(options, page);
+	editor_->setStyle(settings_.styles[size_t(settings_.templateIndex)]);
+	connect(editor_, &slides::StyleEditor::changed, this, [this](const slides::SlideStyle &style) {
+		settings_.styles[size_t(settings_.templateIndex)] = style;
+		save();
+		push();
+		refreshQuick();
+	});
+	connect(editor_, &slides::StyleEditor::resetRequested, this, [this]() {
+		settings_.styles[size_t(settings_.templateIndex)] = originalLook();
+		editor_->setStyle(settings_.styles[size_t(settings_.templateIndex)]);
+		save();
+		push();
+		refreshQuick();
+	});
+	connect(editRow_, &RowButton::clicked, this, [this]() {
+		editor_->setVisible(editor_->isHidden());
+		editRow_->setOpen(!editor_->isHidden());
+	});
+	editor_->hide();
+	v->addWidget(editor_);
+	auto *moreRow = new RowButton(page);
+	moreRow->setTitle(lt("Laycue.Packs.MoreOptions"));
+	v->addWidget(moreRow);
+	auto *updates = new UpdateCard(updater_, page);
+	updates->hide();
+	connect(moreRow, &RowButton::clicked, this, [moreRow, updates]() {
+		updates->setVisible(updates->isHidden());
+		moreRow->setOpen(!updates->isHidden());
+	});
+	v->addWidget(updates);
 	v->addStretch(1);
 	refreshQuick();
 }
@@ -744,30 +750,38 @@ void ScriptureDock::applyQuick(const slides::SlideStyle &style)
 
 void ScriptureDock::refreshQuick()
 {
+	if (looks_)
+		looks_->setStyles(settings_.styles); // a changed look shows its change in the gallery
+	packs::publishLook("scripture", packs::styleToJson(settings_.styles[size_t(settings_.templateIndex)]));
 	if (quick_)
 		quick_->setState(settings_.styles[size_t(settings_.templateIndex)], 0);
 }
 
-// Shows the pack the chosen template belongs to, and that pack's templates.
+// Marks the look in use in the gallery.
 void ScriptureDock::showTemplates()
 {
-	const int index = std::clamp(settings_.templateIndex, 0, int(scriptureTemplates().size()) - 1);
-	const int pack = scriptureTemplates()[size_t(index)].pack;
-	packMembers_ = templatesOfPack(pack);
-	QStringList names;
-	int position = 0;
-	for (size_t i = 0; i < packMembers_.size(); ++i) {
-		names << lt(scriptureTemplates()[size_t(packMembers_[i])].nameKey);
-		if (packMembers_[i] == index)
-			position = int(i);
-	}
-	packs_->blockSignals(true);
-	templates_->blockSignals(true);
-	packs_->setCurrent(pack);
-	templates_->setItems(names);
-	templates_->setCurrent(position);
-	packs_->blockSignals(false);
-	templates_->blockSignals(false);
+	looks_->setStyles(settings_.styles);
+	if (settings_.templateIndex == themeSlot())
+		looks_->setCurrentPack(settings_.packId);
+	else
+		looks_->setCurrentLook(settings_.templateIndex);
+}
+
+// A theme pack was chosen, here or in another panel: its look goes into the last place and is used.
+void ScriptureDock::usePack(const packs::ThemePack &pack)
+{
+	const slides::SlideStyle &now = settings_.styles[size_t(settings_.templateIndex)];
+	settings_.styles[size_t(themeSlot())] = looks_->styleFrom(pack, now);
+	settings_.packId = pack.id;
+	useTemplate(themeSlot());
+}
+
+slides::SlideStyle ScriptureDock::originalLook() const
+{
+	slides::SlideStyle style = scriptureTemplates()[size_t(settings_.templateIndex)].style;
+	if (settings_.templateIndex == themeSlot())
+		looks_->originalOf(settings_.packId, style);
+	return style;
 }
 
 void ScriptureDock::bringForward()

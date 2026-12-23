@@ -35,6 +35,8 @@ struct Settings {
 	bool testConsent = false; // the operator has agreed to send test data to the server above
 	int testSeconds = 8;
 
+	std::string youtubeChannel; // "@church": its public live page is checked while streaming; empty: never
+
 	LastTest last;
 	std::vector<HistoryItem> history; // newest last, at most kMaxHistory
 };

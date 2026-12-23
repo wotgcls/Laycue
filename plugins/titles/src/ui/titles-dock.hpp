@@ -27,6 +27,10 @@ class QScrollArea;
 class QStackedWidget;
 class QVBoxLayout;
 
+namespace laycue::packs {
+struct ThemePack;
+} // namespace laycue::packs
+
 namespace laycue::ui {
 class ActionButton;
 class Segmented;
@@ -81,6 +85,8 @@ private:
 	QImage thumbnailFor(const std::string &styleId);
 
 	void primaryClicked();
+	void usePack(const packs::ThemePack &pack);
+	void publishStyle();
 	void hideClicked();
 	void addToQueueClicked();
 	void playNextClicked();

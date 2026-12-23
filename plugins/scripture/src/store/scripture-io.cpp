@@ -63,6 +63,7 @@ ScriptureSettings loadSettings()
 	if (!data)
 		return s;
 	s.version = str(obs_data_get_string(data, "version"));
+	s.packId = str(obs_data_get_string(data, "pack"));
 	s.templateIndex = std::clamp(int(obs_data_get_int(data, "template")), 0, int(s.styles.size()) - 1);
 	OBSDataArrayAutoRelease styles = obs_data_get_array(data, "styles");
 	const size_t count = styles ? obs_data_array_count(styles) : 0;
@@ -89,6 +90,7 @@ void saveSettings(const ScriptureSettings &s)
 	obs_data_set_int(data, "version_schema", 1);
 	obs_data_set_string(data, "version", s.version.c_str());
 	obs_data_set_int(data, "template", s.templateIndex);
+	obs_data_set_string(data, "pack", s.packId.c_str());
 	OBSDataArrayAutoRelease styles = obs_data_array_create();
 	for (const slides::SlideStyle &style : s.styles) {
 		OBSDataAutoRelease item = obs_data_create();

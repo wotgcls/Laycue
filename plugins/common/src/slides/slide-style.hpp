@@ -12,7 +12,11 @@ namespace laycue::slides {
 // a block with the reference and a block with the words, side by side. Torn: a band with a torn top edge, the
 // reference in large letters on the left and the words in a dark box on the right. Strips: every line on a bar of its
 // own (white bars with dark capitals, or black subtitle boxes). Ribbon: a slim band at the very bottom with glowing
-// swooshes at its ends. Laurel: a slim band with soft rising bokeh and a laurel branch on each side of the words.
+// swooshes at its ends. Laurel: a slim band with soft rising bokeh and a laurel branch on each side of the words. TabBar: a bar with a small tab on its corner that
+// says what it is ("SCRIPTURE"), a round badge on the tab and the reference small at the bottom right. CutBar: a slim
+// bar with cut corners and dark stripes, for songs. Notch: a slim bar whose end curves away. SidePanel: a tall panel
+// down one side with a heading strip, beside the speaker. SideFade: the picture darkens from one side and the words sit
+// there with no box. TopReference: a soft fade from the bottom, the reference in bold above a small verse.
 enum class Layout {
 	LowerThird = 0,
 	Card = 1,
@@ -24,9 +28,15 @@ enum class Layout {
 	Torn = 7,
 	Strips = 8,
 	Ribbon = 9,
-	Laurel = 10
+	Laurel = 10,
+	TabBar = 11,
+	CutBar = 12,
+	Notch = 13,
+	SidePanel = 14,
+	SideFade = 15,
+	TopReference = 16
 };
-constexpr int kLayoutCount = 11;
+constexpr int kLayoutCount = 17;
 // Moving: the two colours and the accent drift slowly past each other in a soft glow that rises from the bottom.
 enum class Fill { None = 0, Solid = 1, SeeThrough = 2, Gradient = 3, Picture = 4, Moving = 5 };
 constexpr int kFillCount = 6;
@@ -75,6 +85,14 @@ enum class Transition { Fade = 0, Cut = 1 };
 // taking it away is a choice.
 enum class AccentLine { Flat = 0, Gradient = 1, Sweep = 2, None = 3 };
 constexpr int kAccentLineCount = 4;
+// A quiet drawing over the colours: film grain, ribs of glass, falling snow, gold specks, rays of light, soft waves,
+// paper. Drawn by Laycue, so a look needs no picture files.
+enum class Texture { None = 0, Grain = 1, Ribs = 2, Snow = 3, Gold = 4, Rays = 5, Waves = 6, Paper = 7 };
+constexpr int kTextureCount = 8;
+// Which way the gradient runs: corner to corner, top to bottom, or left to right.
+enum class Direction { Diagonal = 0, Down = 1, Across = 2 };
+constexpr int kDirectionCount = 3;
+constexpr size_t kMaxLabel = 24;
 
 constexpr int kMinSize = 60;
 constexpr int kMaxSize = 160;
@@ -96,13 +114,18 @@ struct SlideStyle {
 	int decor = int(Decor::None);
 	int transition = int(Transition::Fade);
 	int line = int(AccentLine::Flat);
+	int texture = int(Texture::None);
+	int direction = int(Direction::Diagonal);
+	std::string label; // the word on the tab or heading strip ("SCRIPTURE"); empty = no tab
+	std::string badge; // a logo picture for the round badge; empty = a small cross
 
 	bool operator==(const SlideStyle &o) const
 	{
 		return layout == o.layout && fill == o.fill && color1 == o.color1 && color2 == o.color2 &&
 		       color3 == o.color3 && picture == o.picture && text == o.text && accent == o.accent &&
 		       textCase == o.textCase && sizePercent == o.sizePercent && align == o.align && font == o.font &&
-		       decor == o.decor && transition == o.transition && line == o.line;
+		       decor == o.decor && transition == o.transition && line == o.line && texture == o.texture &&
+		       direction == o.direction && label == o.label && badge == o.badge;
 	}
 	bool operator!=(const SlideStyle &o) const { return !(*this == o); }
 };

@@ -1,13 +1,17 @@
 #include "ui/stage-splitter.hpp"
 
+#include "ui/controls.hpp"
 #include "ui/tokens.hpp"
 
 #include <QEnterEvent>
 #include <QFrame>
+#include <QHBoxLayout>
 #include <QPainter>
 #include <QScrollArea>
 #include <QShowEvent>
 #include <QSplitterHandle>
+#include <QStackedWidget>
+#include <QVBoxLayout>
 
 #include <algorithm>
 
@@ -102,6 +106,32 @@ QSplitter *stageSplitter(QWidget *top, QWidget *bottom, QWidget *parent, bool sc
 	split->setStretchFactor(0, 0);
 	split->setStretchFactor(1, 1);
 	return split;
+}
+
+QWidget *panelPages(const QList<PanelPage> &pages, QWidget *footer, QWidget *parent)
+{
+	auto *whole = new QWidget(parent);
+	auto *v = new QVBoxLayout(whole);
+	v->setContentsMargins(0, 0, 0, 0);
+	v->setSpacing(0);
+	auto *tabs = new Segmented(whole);
+	auto *stack = new QStackedWidget(whole);
+	QStringList names;
+	for (const PanelPage &page : pages) {
+		names << page.name;
+		stack->addWidget(scrollFor(page.content, stack));
+	}
+	tabs->setItems(names);
+	tabs->setCurrent(0);
+	QObject::connect(tabs, &Segmented::changed, stack, &QStackedWidget::setCurrentIndex);
+	auto *row = new QHBoxLayout();
+	row->setContentsMargins(size::margin, 8, size::margin, 2);
+	row->addWidget(tabs);
+	v->addLayout(row);
+	v->addWidget(stack, 1);
+	if (footer)
+		v->addWidget(footer);
+	return whole;
 }
 
 } // namespace laycue::ui

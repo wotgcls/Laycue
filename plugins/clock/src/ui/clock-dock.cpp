@@ -1,5 +1,6 @@
 #include "ui/clock-dock.hpp"
 
+#include "packs/pack-link.hpp"
 #include "core/clock-core.hpp"
 #include "render/clock-renderer.hpp"
 #include "store/clock-io.hpp"
@@ -18,6 +19,8 @@
 
 #include <QColorDialog>
 #include <QHBoxLayout>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -129,6 +132,26 @@ ClockDock::ClockDock(QWidget *parent) : QWidget(parent)
 	});
 	poll();
 	pollTimer_.start();
+	packs::onPackApplied(this, [this](const packs::ThemePack &pack) {
+		settings_.design = pack.clock.design;
+		settings_.text = pack.clock.text;
+		settings_.accent = pack.clock.accent;
+		settings_.panel = pack.clock.panel;
+		rebuild();
+		changed();
+	});
+	publishLook();
+}
+
+// Tells "Save my look" (Theme packs) how the timer looks now.
+void ClockDock::publishLook()
+{
+	QJsonObject o;
+	o["design"] = settings_.design;
+	o["text"] = int(settings_.text);
+	o["accent"] = int(settings_.accent);
+	o["panel"] = int(settings_.panel);
+	packs::publishLook("clock", QJsonDocument(o).toJson(QJsonDocument::Compact));
 }
 
 ClockDock::~ClockDock()
@@ -237,14 +260,9 @@ void ClockDock::rebuild()
 	readout_ = new Readout(stage);
 	v->addWidget(readout_);
 
-	if (!haveLayer) {
+	if (!haveLayer)
 		v->addWidget(innerLabel(stage, lt("Laycue.Clock.NoLayer"), 12, 400, color::textSecondary));
-		auto *add = new ActionButton(lt("Laycue.Clock.AddToScene"), ActionButton::Kind::Primary, stage);
-		add->setMinimumHeight(size::controlHeight + 6);
-		connect(add, &QAbstractButton::clicked, this, [this]() { addLayer(false); });
-		v->addWidget(add);
-		startButton_ = nullptr;
-	} else {
+	{
 		auto *row = new QHBoxLayout();
 		row->setSpacing(size::gapSmall);
 		startButton_ = new ActionButton(lt("Laycue.Clock.Start"), ActionButton::Kind::Primary, stage);
@@ -555,9 +573,17 @@ void ClockDock::rebuild()
 	v->addWidget(optionsBox_);
 	pageLayout_->addWidget(stage);
 
+	// What is only needed now and then: which layer this is, and updates.
+	auto *moreRow = new RowButton(page_);
+	moreRow->setTitle(lt("Laycue.Packs.MoreOptions"));
+	pageLayout_->addWidget(moreRow);
+	auto *more = new QWidget(page_);
+	auto *mv = new QVBoxLayout(more);
+	mv->setContentsMargins(0, 0, 0, 0);
+	mv->setSpacing(6);
 	// The layer: which clock source this panel controls.
-	pageLayout_->addWidget(innerLabel(page_, lt("Laycue.Clock.Layer").toUpper(), 11, 700, color::textTertiary));
-	auto *layer = new Surface(1, page_);
+	mv->addWidget(innerLabel(more, lt("Laycue.Clock.Layer").toUpper(), 11, 700, color::textTertiary));
+	auto *layer = new Surface(1, more);
 	auto *lv = new QVBoxLayout(layer);
 	lv->setSpacing(size::gapSmall);
 	layer->setPadding(14, 10, 14, 10);
@@ -573,10 +599,18 @@ void ClockDock::rebuild()
 	connect(all, &QAbstractButton::clicked, this, [this]() { addLayer(true); });
 	lrow->addWidget(all, 1);
 	lv->addLayout(lrow);
-	pageLayout_->addWidget(layer);
+	mv->addWidget(layer);
 
-	pageLayout_->addWidget(innerLabel(page_, lt("Laycue.Update.Heading").toUpper(), 11, 700, color::textTertiary));
-	pageLayout_->addWidget(new UpdateCard(updater_, page_));
+	mv->addWidget(innerLabel(more, lt("Laycue.Update.Heading").toUpper(), 11, 700, color::textTertiary));
+	mv->addWidget(new UpdateCard(updater_, more));
+	more->setVisible(moreOpen_);
+	moreRow->setOpen(moreOpen_);
+	connect(moreRow, &RowButton::clicked, this, [this, more, moreRow]() {
+		moreOpen_ = !moreOpen_;
+		more->setVisible(moreOpen_);
+		moreRow->setOpen(moreOpen_);
+	});
+	pageLayout_->addWidget(more);
 	pageLayout_->addStretch(1);
 
 	QWidget *old = scroll_->takeWidget();
@@ -612,6 +646,7 @@ void ClockDock::changed()
 	if (building_)
 		return;
 	sanitize(settings_);
+	publishLook();
 	applyNow();
 	scheduleSave();
 }
@@ -619,8 +654,10 @@ void ClockDock::changed()
 void ClockDock::startPause()
 {
 	if (!status_.found) {
-		toast(lt("Laycue.Clock.NoLayer"));
-		return;
+		addLayer(false); // the first time, Laycue puts the timer in the scene itself
+		poll();
+		if (!status_.found)
+			return; // it said why
 	}
 	toggleClock(target_);
 	poll();
@@ -710,6 +747,7 @@ void ClockDock::poll()
 		if (sceneLabel_) {
 			bool live = false;
 			sceneLabel_->setText(status_.found ? presenceText(presenceOf(target_), live) : QString());
+			sceneLabel_->setVisible(!sceneLabel_->text().isEmpty());
 			sceneLabel_->setStyleSheet(
 				labelStyle(live ? color::next : color::textTertiary, sceneLabel_->font()));
 		}

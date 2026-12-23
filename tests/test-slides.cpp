@@ -57,11 +57,13 @@ TEST_CASE("slides: a style is always brought back into range")
 	CHECK(a != b);
 }
 
-TEST_CASE("slides: Scripture has 17 templates in four packs and keeps the first three where they were")
+TEST_CASE(
+	"slides: Scripture has 17 templates in four sets, a place for the theme pack, and keeps the first three where they were")
 {
 	using namespace laycue::scripture;
 	const auto &all = scriptureTemplates();
-	CHECK_EQ(int(all.size()), 17);
+	CHECK_EQ(int(all.size()), 18);
+	CHECK_EQ(themeSlot(), 17); // always the last, so saved looks keep their places
 	CHECK_EQ(all[0].style.layout, int(Layout::LowerThird));
 	CHECK_EQ(all[1].style.layout, int(Layout::Card));
 	CHECK_EQ(all[2].style.layout, int(Layout::FullScreen));
@@ -72,11 +74,12 @@ TEST_CASE("slides: Scripture has 17 templates in four packs and keeps the first 
 		SlideStyle copy = t.style;
 		sanitize(copy);
 		CHECK(copy == t.style); // a built-in look is already in range
-		CHECK(t.pack >= 0 && t.pack < kScripturePackCount);
+		CHECK(t.pack >= -1 && t.pack < kScripturePackCount);
+		CHECK_EQ(t.pack == -1, &t == &all[size_t(themeSlot())]);
 		if (t.style.decor != int(Decor::None))
 			++withDecor;
 	}
-	CHECK_EQ(int(names.size()), 17);
+	CHECK_EQ(int(names.size()), 18);
 	CHECK(withDecor >= 2); // some of the verses have the looping Bible beside them
 	int total = 0;
 	for (int pack = 0; pack < kScripturePackCount; ++pack) {
@@ -95,11 +98,12 @@ TEST_CASE("slides: Scripture has 17 templates in four packs and keeps the first 
 		CHECK(hasKey(ini, scripturePackKey(pack)));
 }
 
-TEST_CASE("slides: Lyrics has 17 templates in four packs")
+TEST_CASE("slides: Lyrics has 17 templates in four sets and a place for the theme pack")
 {
 	using namespace laycue::lyrics;
 	const auto &all = lyricsTemplates();
-	CHECK_EQ(int(all.size()), 17);
+	CHECK_EQ(int(all.size()), 18);
+	CHECK_EQ(themeSlot(), 17);                           // always the last, so saved looks keep their places
 	CHECK_EQ(all[13].style.layout, int(Layout::Strips)); // White bars
 	CHECK_EQ(all[16].style.layout, int(Layout::Laurel)); // Golden
 	CHECK_EQ(all[12].style.layout, int(Layout::Card));   // Faded box: a see-through box, no edge line
@@ -115,7 +119,7 @@ TEST_CASE("slides: Lyrics has 17 templates in four packs")
 		CHECK(copy == t.style);
 		CHECK(hasKey(ini, t.nameKey));
 	}
-	CHECK_EQ(int(names.size()), 17);
+	CHECK_EQ(int(names.size()), 18);
 	for (int pack = 0; pack < kLyricsPackCount; ++pack) {
 		CHECK_EQ(int(templatesOfPack(pack).size()), pack == 0 ? 5 : pack == 1 ? 4 : pack == 3 ? 6 : 2);
 		CHECK(hasKey(ini, lyricsPackKey(pack)));
@@ -162,7 +166,28 @@ TEST_CASE("slides: every word the look editor shows is in both language files")
 			      "AnimationSunrise",
 			      "AnimationNotes",
 			      "AnimationEqualizer",
-			      "AnimationVinyl"};
+			      "AnimationVinyl",
+			      "TabBar",
+			      "CutBar",
+			      "Notch",
+			      "SidePanel",
+			      "SideFade",
+			      "TopReference",
+			      "TabWord",
+			      "YourLogo",
+			      "RemoveLogo",
+			      "Diagonal",
+			      "Downwards",
+			      "Across",
+			      "Texture",
+			      "Texture.0",
+			      "Texture.1",
+			      "Texture.2",
+			      "Texture.3",
+			      "Texture.4",
+			      "Texture.5",
+			      "Texture.6",
+			      "Texture.7"};
 	for (const char *plugin : {"scripture", "lyrics"}) {
 		const std::string ini = readLocale(plugin);
 		for (const char *key : keys)
@@ -211,4 +236,16 @@ TEST_CASE("slides: the accent line is a choice, and only its sweep moves")
 	stale.line = -3;
 	sanitize(stale);
 	CHECK_EQ(stale.line, 0);
+}
+
+TEST_CASE("slides: textures, tab words and badges are kept in range")
+{
+	SlideStyle s;
+	s.texture = 50;
+	s.direction = -3;
+	s.label = std::string(200, 'x');
+	sanitize(s);
+	CHECK_EQ(s.texture, kTextureCount - 1);
+	CHECK_EQ(s.direction, 0);
+	CHECK(s.label.size() <= size_t(kMaxLabel));
 }

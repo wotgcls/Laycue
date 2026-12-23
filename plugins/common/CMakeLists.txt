@@ -16,10 +16,26 @@ target_sources(
     src/net/http.hpp
     src/obs/scene-presence.cpp
     src/obs/scene-presence.hpp
+    src/ui/alarm.cpp
+    src/ui/alarm.hpp
     src/ui/brand-mark.cpp
     src/ui/brand-mark.hpp
+    src/packs/pack-catalog.cpp
+    src/packs/pack-catalog.hpp
+    src/packs/pack-file.cpp
+    src/packs/pack-file.hpp
+    src/packs/pack-link.cpp
+    src/packs/pack-link.hpp
+    src/packs/pack-window.cpp
+    src/packs/pack-window.hpp
+    src/packs/theme-pack.cpp
+    src/packs/theme-pack.hpp
+    src/slides/look-picker.cpp
+    src/slides/look-picker.hpp
     src/slides/slide-control.cpp
     src/slides/slide-control.hpp
+    src/slides/slide-preview.cpp
+    src/slides/slide-preview.hpp
     src/slides/slide-render.cpp
     src/slides/slide-render.hpp
     src/slides/slide-source.cpp
@@ -37,6 +53,8 @@ target_sources(
     src/ui/controls.cpp
     src/ui/controls.hpp
     src/ui/laycue-menu.cpp
+    src/ui/look-gallery.cpp
+    src/ui/look-gallery.hpp
     src/ui/laycue-menu.hpp
     src/ui/pack-switcher.cpp
     src/ui/pack-switcher.hpp

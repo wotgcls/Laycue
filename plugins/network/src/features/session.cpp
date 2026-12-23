@@ -5,6 +5,8 @@
 #include <obs-module.h>
 #include <plugin-support.h>
 
+#include <QDateTime>
+
 #include <algorithm>
 
 namespace laycue::network {
@@ -12,9 +14,12 @@ namespace laycue::network {
 namespace {
 constexpr int kChartSeconds = 180;
 constexpr int kStartupSeconds = 5; // the first seconds of a connection are never judged
+constexpr int kLivePageSeconds = 60;
 } // namespace
 
-Session::Session(QObject *parent) : QObject(parent)
+Session::Session(QObject *parent)
+	: QObject(parent),
+	  output_([this](OutputEvent event, int code, const QString &detail) { onOutputEvent(event, code, detail); })
 {
 	timer_.setInterval(1000);
 	connect(&timer_, &QTimer::timeout, this, &Session::tick);
@@ -72,18 +77,75 @@ void Session::onStarted(int videoKbps)
 	report_.start();
 	lastReason_ = AdaptiveReason::None;
 	engageController(videoKbps);
+	watch_.start();
+	stall_.start();
+	wasStalled_ = false;
+	output_.attach();
 	emit streamStarted();
+	emit guardEvent(int(GuardEvent::Started), QString());
 }
 
 void Session::onStopped()
 {
 	streaming_ = false;
+	output_.detach();
+	page_.cancel();
 	const StreamReport report = report_.finish();
 	controller_.stop();
 	blockedByObsDynamic_ = false;
 	targetKbps_ = 0;
 	health_ = HealthReport();
 	emit streamStopped(report);
+}
+
+void Session::onOutputEvent(OutputEvent event, int code, const QString &detail)
+{
+	switch (event) {
+	case OutputEvent::Lost:
+		emit guardEvent(int(GuardEvent::Lost), detail);
+		break;
+	case OutputEvent::Reconnected:
+		emit guardEvent(int(GuardEvent::Reconnected), detail);
+		checkLivePage(); // this is exactly when YouTube may have ended the broadcast
+		break;
+	case OutputEvent::Stopped:
+		if (code == 0)
+			emit guardEvent(int(GuardEvent::Stopped), detail);
+		else
+			emit guardEvent(int(GuardEvent::StoppedByError),
+					detail.isEmpty() ? QStringLiteral("code %1").arg(code) : detail);
+		break;
+	}
+}
+
+void Session::shutDown()
+{
+	timer_.stop();
+	output_.detach();
+	page_.cancel();
+}
+
+void Session::checkLivePage()
+{
+	if (settings_.youtubeChannel.empty())
+		return;
+	page_.ask(QString::fromStdString(settings_.youtubeChannel), [this](LiveState state) { onLiveAnswer(state); });
+}
+
+void Session::onLiveAnswer(LiveState state)
+{
+	liveCheckedAt_ = QDateTime::currentSecsSinceEpoch();
+	const bool wasAlarmed = watch_.alarmed();
+	if (streaming_) {
+		if (watch_.add(state, secondsSinceStart_))
+			emit guardEvent(int(GuardEvent::EndedOnYouTube), QString());
+		else if (wasAlarmed && !watch_.alarmed())
+			emit guardEvent(int(GuardEvent::BackOnYouTube), QString());
+	} else {
+		watch_.start();
+		watch_.add(state, 0);
+	}
+	emit liveChecked();
 }
 
 void Session::tryFullBitrate()
@@ -130,6 +192,18 @@ void Session::tick()
 		lastBytes_ = snap.totalBytes;
 		lastDropped_ = snap.droppedFrames;
 		lastFrames_ = snap.totalFrames;
+
+		if (secondsSinceStart_ > kStartupSeconds) {
+			if (stall_.add(bytes)) {
+				wasStalled_ = true;
+				emit guardEvent(int(GuardEvent::Stalled), QString());
+			} else if (wasStalled_ && !stall_.stalled()) {
+				wasStalled_ = false;
+				emit guardEvent(int(GuardEvent::Flowing), QString());
+			}
+		}
+		if (secondsSinceStart_ % kLivePageSeconds == 0)
+			checkLivePage();
 
 		if (secondsSinceStart_ > kStartupSeconds) {
 			monitor_.add(s);

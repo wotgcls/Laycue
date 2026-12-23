@@ -4024,6 +4024,220 @@ void notesColumns(Ctx &c)
 	c.p.restore();
 }
 
+// ---- Conference name bars --------------------------------------------------------------------------------------
+
+QColor blend(const QColor &a, const QColor &b, double f)
+{
+	return QColor::fromRgbF(float(a.redF() + (b.redF() - a.redF()) * f),
+				float(a.greenF() + (b.greenF() - a.greenF()) * f),
+				float(a.blueF() + (b.blueF() - a.blueF()) * f));
+}
+
+// Upright ribs of glass over `area`: each lit on its left edge and dark on its right, with a soft light at one end.
+void drawRibs(QPainter &p, const QRectF &area, double rib, double strength)
+{
+	for (double x = area.left(); x < area.right(); x += rib) {
+		QLinearGradient g(x, 0, x + rib, 0);
+		g.setColorAt(0.0, QColor(255, 255, 255, int(60 * strength)));
+		g.setColorAt(0.4, QColor(255, 255, 255, int(8 * strength)));
+		g.setColorAt(1.0, QColor(0, 0, 0, int(72 * strength)));
+		p.fillRect(QRectF(x, area.top(), std::min(rib, area.right() - x), area.height()), g);
+	}
+}
+
+void ribbedName(Ctx &c)
+{
+	const double h = 138, padX = c.pad(56);
+	const QString name = c.x.line1.toUpper();
+	const bool second = c.has(c.x.line2);
+	const QFont f1 = fitFontFor(c, c.t.display, 48, 28, name, 1100, 2 * padX + 60);
+	const QFont f2 = c.font(c.t.body, 24);
+	const QString role = c.x.line2.toUpper();
+	const double w = shapeWidth(c, 860.0, 2 * padX + 60, std::max(textWidth(f1, name), textWidth(f2, role)));
+	const QRectF bar(kLeft, c.bottom() - h, w * c.part(0.0, 0.55), h);
+	if (bar.width() <= 1.0)
+		return;
+	c.p.save();
+	c.p.setClipRect(bar);
+	const QRectF whole(kLeft, bar.top(), w, h);
+	QLinearGradient g(whole.topLeft(), whole.topRight());
+	g.setColorAt(0.0, c.accent);
+	g.setColorAt(0.28, blend(c.accent, c.panel, 0.7));
+	g.setColorAt(0.55, c.panel);
+	g.setColorAt(0.80, c.panel.darker(125));
+	g.setColorAt(1.0, blend(c.panel, c.shape2, 0.6));
+	c.p.fillRect(whole, g);
+	// The ribs start where the words end, so the name always sits on a plain colour.
+	const double from = std::min(w * 0.42, padX + textWidth(f1, name) + 30);
+	drawRibs(c.p, QRectF(kLeft + from, whole.top(), w - from, h), 38, 1.0);
+	const QPointF light(kLeft + w * 0.90, whole.bottom());
+	QRadialGradient glow(light, h * 1.15);
+	QColor lit = c.shape2.lighter(120);
+	lit.setAlpha(210);
+	glow.setColorAt(0.0, lit);
+	lit.setAlpha(0);
+	glow.setColorAt(1.0, lit);
+	c.p.fillRect(whole, glow);
+	const double a = c.part(0.25, 0.5), b = c.part(0.4, 0.5);
+	const double top = whole.top() + (second ? 26 : 0);
+	drawText(c.p, QRectF(kLeft + padX + 20 * (1 - a), top, w - padX, second ? 56 : h), name, f1, c.text,
+		 Qt::AlignLeft | Qt::AlignVCenter, a);
+	drawText(c.p, QRectF(kLeft + padX + 20 * (1 - b), top + 56, w - padX, 34), role, f2, c.sub,
+		 Qt::AlignLeft | Qt::AlignVCenter, b, 0.5);
+	c.p.restore();
+}
+
+void eventBand(Ctx &c)
+{
+	const double h = 240, W = c.W;
+	const QRectF band(0, c.H - h, W, h);
+	const double e = c.part(0.0, 0.5);
+	c.p.save();
+	c.p.translate(0, (1.0 - e) * h);
+	c.p.setOpacity(c.p.opacity() * std::clamp(e * 1.5, 0.0, 1.0));
+	QLinearGradient g(band.topLeft(), band.topRight());
+	g.setColorAt(0.0, c.accent.darker(150));
+	g.setColorAt(0.42, c.accent);
+	g.setColorAt(0.72, blend(c.accent, c.panel, 0.55));
+	g.setColorAt(1.0, c.panel);
+	c.p.fillRect(band, g);
+	QLinearGradient shade(band.topLeft(), band.bottomLeft());
+	shade.setColorAt(0.0, QColor(0, 0, 0, 150));
+	shade.setColorAt(0.75, QColor(0, 0, 0, 10));
+	shade.setColorAt(1.0, QColor(0, 0, 0, 70));
+	c.p.fillRect(band, shade);
+	// Dust and sparks, always in the same places.
+	c.p.setPen(Qt::NoPen);
+	for (int i = 0; i < 150; ++i) {
+		const double r1 = std::fmod(std::abs(std::sin(i * 12.9898) * 43758.5453), 1.0);
+		const double r2 = std::fmod(std::abs(std::sin(i * 78.233) * 12543.123), 1.0);
+		const double r3 = std::fmod(std::abs(std::sin(i * 39.425) * 24634.634), 1.0);
+		c.p.setBrush(withOpacity(c.shape2, 0.10 + r3 * 0.35));
+		const double r = 0.8 + r3 * r3 * 3.4;
+		c.p.drawEllipse(QPointF(r1 * W, band.top() + r2 * h), r, r);
+	}
+	const auto glowAt = [&](const QPointF &at, double rx, double ry, double strength) {
+		c.p.save();
+		c.p.setClipRect(band);
+		c.p.translate(at);
+		c.p.scale(rx, ry);
+		QRadialGradient light(QPointF(0, 0), 1.0);
+		light.setColorAt(0.0, withOpacity(c.shape2.lighter(135), strength));
+		light.setColorAt(0.45, withOpacity(c.shape2, strength * 0.45));
+		light.setColorAt(1.0, withOpacity(c.shape2, 0.0));
+		c.p.setBrush(light);
+		c.p.drawEllipse(QPointF(0, 0), 1.0, 1.0);
+		c.p.restore();
+	};
+	const QImage logo = logoImage(c.x.logoPath);
+	const double logoIn = c.part(0.2, 0.5);
+	if (!logo.isNull()) {
+		glowAt(QPointF(196, band.center().y() + 20), 300, 210, 0.95 * logoIn);
+		drawLogo(c.p, logo, QRectF(76, band.top() + 26, 240, h - 52), logoIn);
+	}
+	const QString theme = c.x.note.toUpper();
+	if (c.has(theme)) {
+		const double a = c.part(0.35, 0.5);
+		const QRectF box(W - 460, band.top() + 40, 390, h - 80);
+		glowAt(box.center(), 330, 150, 0.55 * a);
+		const QFont f = fitFont(c, c.t.display, 92, 30, theme, box.width());
+		drawText(c.p, box.translated(0, 3), theme, f, QColor(0, 0, 0, 120), Qt::AlignCenter, a);
+		drawText(c.p, box, theme, f, c.shape2.lighter(125), Qt::AlignCenter, a);
+	}
+	const QString tag = c.x.tag.toUpper();
+	const QString name = c.x.line1.toUpper();
+	const double nameIn = c.part(0.25, 0.55), tagIn = c.part(0.4, 0.5);
+	const QRectF middle(400, band.top(), W - 940, h);
+	if (c.has(tag)) {
+		// Wide-spaced letters: the last letter's own space is taken off so the line sits in the middle.
+		drawText(c.p, QRectF(middle.left() + 6, band.top() + 28, middle.width(), 44), tag,
+			 fitFont(c, c.t.body, 38, 20, tag, middle.width() - tag.size() * 14.0), c.sub, Qt::AlignCenter,
+			 tagIn, 13.0);
+	}
+	const double top = c.has(tag) ? band.top() + 70 : band.top() + 20;
+	drawText(c.p, QRectF(middle.left(), top + 22 * (1 - nameIn), middle.width(), band.bottom() - top - 14), name,
+		 fitFont(c, c.t.display, c.has(tag) ? 112 : 140, 34, name, middle.width()), c.text, Qt::AlignCenter,
+		 nameIn);
+	c.p.restore();
+}
+
+void sessionChip(Ctx &c)
+{
+	const QString first = c.x.line1.toUpper(), second = c.x.line2.toUpper();
+	const QFont f1 = c.font(c.t.display, 30), f2 = c.font(c.t.body, 30);
+	const double gap = c.has(first) && c.has(second) ? 10 : 0;
+	const double w = 32 * 2 + textWidth(f1, first) + gap + textWidth(f2, second), h = 56;
+	const QRectF chip(70, 80, w * c.part(0.0, 0.6), h);
+	if (chip.width() <= 1.0)
+		return;
+	c.p.save();
+	c.p.setClipRect(chip);
+	QLinearGradient g(70, 0, 70 + w, 0);
+	g.setColorAt(0.0, blend(c.panel, c.accent, 0.45));
+	g.setColorAt(0.30, c.panel);
+	g.setColorAt(0.75, c.panel.darker(120));
+	g.setColorAt(1.0, blend(c.panel, c.accent, 0.75));
+	c.p.fillRect(chip, g);
+	drawRibs(c.p, QRectF(70, 80, w, h), 30, 0.35);
+	const double a = c.part(0.3, 0.5);
+	drawText(c.p, QRectF(70 + 32, 80, w, h), first, f1, c.text, Qt::AlignLeft | Qt::AlignVCenter, a);
+	drawText(c.p, QRectF(70 + 32 + textWidth(f1, first) + gap, 80, w, h), second, f2, c.sub,
+		 Qt::AlignLeft | Qt::AlignVCenter, a);
+	c.p.restore();
+}
+
+void speakerWall(Ctx &c)
+{
+	const double e = c.part(0.0, 0.45);
+	const QRectF wall(0, 0, c.W * e, c.H);
+	if (wall.width() <= 1.0)
+		return;
+	c.p.save();
+	c.p.setClipRect(wall);
+	QLinearGradient g(QPointF(0, 0), QPointF(c.W, c.H));
+	g.setColorAt(0.0, c.panel.lighter(112));
+	g.setColorAt(1.0, c.panel.darker(135));
+	c.p.fillRect(QRectF(0, 0, c.W, c.H), g);
+	// One word to a line, all at the same size: the largest at which the widest word and the whole stack fit.
+	QStringList words = c.x.line1.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+	while (words.size() > 3) { // a long name keeps to three lines: the shortest neighbours share one
+		int at = 0;
+		for (int i = 1; i + 1 < words.size(); ++i) {
+			if (words[i].size() + words[i + 1].size() < words[at].size() + words[at + 1].size())
+				at = i;
+		}
+		words[at] += QLatin1Char(' ') + words[at + 1];
+		words.removeAt(at + 1);
+	}
+	double px = 330;
+	const double room = c.H * 0.66, width = c.W - 2 * 100;
+	const auto fits = [&](double size) {
+		const QFont f = c.font(c.t.display, size);
+		for (const QString &word : words) {
+			if (textWidth(f, word) > width)
+				return false;
+		}
+		return size * 0.92 * double(words.size()) <= room;
+	};
+	while (px > 40 && !fits(px))
+		px *= 0.95;
+	const QFont f = c.font(c.t.display, px);
+	const double line = px * 0.92;
+	double y = c.H * 0.52 - line * double(words.size()) / 2.0;
+	for (int i = 0; i < words.size(); ++i, y += line) {
+		const double a = c.part(0.18 + i * 0.08, 0.5);
+		drawText(c.p, QRectF(100, y + 60 * (1 - a), width, line), words[i], f, c.text,
+			 Qt::AlignLeft | Qt::AlignVCenter, a, -px * 0.02);
+	}
+	const QFont small = c.font(c.t.body, 34);
+	drawText(c.p, QRectF(108, 70, width, 50), c.x.tag, small, c.accent, Qt::AlignLeft | Qt::AlignVCenter,
+		 c.part(0.3, 0.5));
+	drawText(c.p, QRectF(108, c.H - 130, width, 50), c.x.line2, small, c.sub, Qt::AlignLeft | Qt::AlignVCenter,
+		 c.part(0.4, 0.5));
+	fillRect(c.p, QRectF(108, c.H - 62, (c.W - 216) * c.part(0.3, 0.7), 7), c.accent, 3.5);
+	c.p.restore();
+}
+
 struct StyleInfo {
 	const char *id;
 	Style draw;
@@ -4106,6 +4320,10 @@ const std::vector<StyleInfo> &styles()
 		{"notes-key", notesKey},
 		{"notes-columns", notesColumns},
 		{"guest-minister", guestMinister},
+		{"ribbed-name", ribbedName},
+		{"event-band", eventBand},
+		{"session-chip", sessionChip},
+		{"speaker-wall", speakerWall},
 		{"giving", giving},
 		{"news-flash", newsFlash},
 		{"news-report", newsReport},

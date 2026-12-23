@@ -23,7 +23,8 @@ inline const QColor textTertiary{0x86, 0x8B, 0x94};
 inline const QColor textDisabled{0x6F, 0x6A, 0x61};
 inline const QColor live{0xFF, 0x4D, 0x2E}; // Tally Red: on air, only
 inline const QColor livePressed{0xE6, 0x43, 0x28};
-inline const QColor next{0x2F, 0xD1, 0x8B}; // Cue Green: up next
+inline const QColor onLive{0x1A, 0x07, 0x03}; // words on a Tally Red strip
+inline const QColor next{0x2F, 0xD1, 0x8B};   // Cue Green: up next
 inline const QColor nextTint{0x13, 0x24, 0x1B};
 inline const QColor overlay{0xFF, 0xB3, 0x1A}; // Overlay Amber: overlays and notices
 inline const QColor setup{0x2E, 0x8B, 0xFF};   // Signal Blue: setup, edit, focus

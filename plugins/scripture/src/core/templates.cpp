@@ -95,6 +95,8 @@ const std::vector<ScriptureTemplate> &scriptureTemplates()
 		{"Laycue.Scripture.T.Aurora", 3,
 		 style(Layout::LowerThird, Fill::Moving, 0x1A0B4A, 0xC2185B, 0xFFFFFF, 0xFFD54F, Align::Centre,
 		       Font::Modern, Decor::None, 0x3D5AFE)},
+		// The look that came from a theme pack. Always the last one; not in any of the four sets above.
+		{"Laycue.Scripture.T.Theme", -1, slides::SlideStyle()},
 	};
 	return all;
 }
@@ -108,6 +110,11 @@ std::vector<int> templatesOfPack(int pack)
 			out.push_back(int(i));
 	}
 	return out;
+}
+
+int themeSlot()
+{
+	return int(scriptureTemplates().size()) - 1;
 }
 
 } // namespace laycue::scripture

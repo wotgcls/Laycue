@@ -35,6 +35,7 @@ add_executable(
   test-scripture.cpp
   test-lyrics.cpp
   test-slides.cpp
+  test-packs.cpp
   "${LAYCUE_SRC}/core/cue-state.cpp"
   "${LAYCUE_SRC}/core/watchdog.cpp"
   "${LAYCUE_SRC}/core/detect.cpp"
@@ -47,6 +48,7 @@ add_executable(
   "${COMMON_SRC}/core/update-info.cpp"
   "${COMMON_SRC}/core/xml-lite.cpp"
   "${COMMON_SRC}/slides/slide-style.cpp"
+  "${COMMON_SRC}/packs/theme-pack.cpp"
   "${SCRIPTURE_SRC}/core/templates.cpp"
   "${LYRICS_SRC}/core/templates.cpp"
   "${SCRIPTURE_SRC}/core/books.cpp"
@@ -58,6 +60,7 @@ add_executable(
   "${NETWORK_SRC}/core/stats.cpp"
   "${NETWORK_SRC}/core/speed-analysis.cpp"
   "${NETWORK_SRC}/core/recommend.cpp"
+  "${NETWORK_SRC}/core/guard.cpp"
   "${NETWORK_SRC}/core/health.cpp"
   "${NETWORK_SRC}/core/adaptive.cpp"
   "${NETWORK_SRC}/core/report.cpp"

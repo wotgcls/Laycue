@@ -13,6 +13,7 @@ namespace laycue::scripture {
 
 struct ScriptureSettings {
 	std::string version;                    // file name of the chosen version ("kjv.xml")
+	std::string packId;                     // the theme pack the last look came from
 	int templateIndex = 0;                  // which of scriptureTemplates() is in use
 	std::vector<slides::SlideStyle> styles; // one per template, with the operator's changes
 	std::vector<std::string> saved;         // saved scriptures, as typed references ("John 3:16")

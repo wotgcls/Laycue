@@ -4,9 +4,12 @@
 #pragma once
 
 #include "core/adaptive.hpp"
+#include "core/guard.hpp"
 #include "core/health.hpp"
 #include "core/network-settings.hpp"
 #include "core/report.hpp"
+#include "features/live-page.hpp"
+#include "obs/output-watch.hpp"
 
 #include <QElapsedTimer>
 #include <QObject>
@@ -21,6 +24,19 @@ struct ChartPoint {
 	double sentKbps = 0.0;
 	double targetKbps = 0.0; // video bitrate setting
 	bool dropped = false;    // frames were dropped in this second
+};
+
+// What Stream Guard noticed. Started, stopped and back are only written down; the others raise the alarm.
+enum class GuardEvent {
+	Started,
+	Stopped,
+	Lost,
+	Reconnected,
+	StoppedByError,
+	Stalled,
+	Flowing,
+	EndedOnYouTube,
+	BackOnYouTube
 };
 
 class Session : public QObject {
@@ -42,6 +58,12 @@ public:
 	const std::deque<ChartPoint> &chart() const { return chart_; }
 	AdaptiveReason lastReason() const { return lastReason_; }
 
+	// Stream Guard: what the public live page said last, and when (seconds since 1970, 0: not asked yet).
+	LiveState liveState() const { return watch_.state(); }
+	long long liveCheckedAt() const { return liveCheckedAt_; }
+	void shutDown();      // OBS is closing: stop listening
+	void checkLivePage(); // now, whether streaming or not
+
 	// Forget the levels the controller learned were too high ("try full bitrate").
 	void tryFullBitrate();
 
@@ -51,12 +73,17 @@ signals:
 	void streamStopped(const laycue::network::StreamReport &report);
 	void bitrateChanged(int fromKbps, int toKbps, int reason); // reason is an AdaptiveReason
 	void adaptiveStopped(int reason);
+	void liveChecked();
+	// Something the operator must see. `event` is a GuardEvent.
+	void guardEvent(int event, const QString &detail);
 
 private:
 	void tick();
 	void onStarted(int videoKbps);
 	void onStopped();
 	void engageController(int videoKbps);
+	void onOutputEvent(OutputEvent event, int code, const QString &detail);
+	void onLiveAnswer(LiveState state);
 
 	Settings settings_;
 	QTimer timer_;
@@ -77,6 +104,13 @@ private:
 	AdaptiveController controller_;
 	AdaptiveReason lastReason_ = AdaptiveReason::None;
 	std::deque<ChartPoint> chart_;
+
+	OutputWatch output_;
+	LivePage page_;
+	LiveWatch watch_;
+	StallWatch stall_;
+	bool wasStalled_ = false;
+	long long liveCheckedAt_ = 0;
 };
 
 } // namespace laycue::network

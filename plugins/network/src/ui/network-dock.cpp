@@ -1,7 +1,9 @@
 #include "ui/network-dock.hpp"
 
 #include "obs/stream-stats.hpp"
+#include "store/event-log.hpp"
 #include "store/settings-io.hpp"
+#include "ui/alarm.hpp"
 #include "ui/brand-mark.hpp"
 #include "ui/controls.hpp"
 #include "ui/pack-switcher.hpp"
@@ -16,7 +18,9 @@
 #include <obs-module.h>
 #include <plugin-support.h>
 
+#include <QApplication>
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -250,6 +254,8 @@ NetworkDock::NetworkDock(QWidget *parent) : QWidget(parent)
 		rebuildHero();
 		rebuildAuto();
 	});
+	connect(&session_, &Session::guardEvent, this, &NetworkDock::onGuardEvent);
+	connect(&session_, &Session::liveChecked, this, &NetworkDock::refreshLiveState);
 	connect(&test_, &SpeedTest::progress, this, &NetworkDock::testProgress);
 	connect(&test_, &SpeedTest::finished, this, &NetworkDock::testFinished);
 	connect(&test_, &SpeedTest::failed, this, &NetworkDock::testFailed);
@@ -258,6 +264,7 @@ NetworkDock::NetworkDock(QWidget *parent) : QWidget(parent)
 NetworkDock::~NetworkDock()
 {
 	shuttingDown_ = true;
+	session_.shutDown();
 	test_.disconnect(this);
 	test_.cancel();
 	saveNow();
@@ -622,6 +629,16 @@ void NetworkDock::rebuildTest()
 	}
 
 	{
+		auto *more = button(testTab_,
+				    lt(moreTest_ ? "Laycue.Network.LessOptions" : "Laycue.Network.MoreOptions"),
+				    "laycueLink");
+		connect(more, &QAbstractButton::clicked, this, [this]() {
+			moreTest_ = !moreTest_;
+			rebuildTest();
+		});
+		testLayout_->addWidget(more, 0, Qt::AlignLeft);
+	}
+	if (moreTest_) {
 		QVBoxLayout *v = group(lt("Laycue.Network.TestServer"));
 		auto *edit = new QLineEdit(testTab_);
 		edit->setText(QString::fromStdString(settings_.testServer));
@@ -633,17 +650,10 @@ void NetworkDock::rebuildTest()
 		});
 		v->addWidget(edit);
 		v->addWidget(makeLabel(testTab_, lt("Laycue.Network.TestServerHint"), 11, 400, color::textTertiary));
-		auto *run = button(testTab_, lt("Laycue.Network.TestMyConnection"), "laycueSecondary");
-		run->setEnabled(!testing_ && !session_.streaming());
-		connect(run, &QAbstractButton::clicked, this, &NetworkDock::runTest);
-		v->addWidget(run, 0, Qt::AlignLeft);
-		if (session_.streaming())
-			v->addWidget(
-				makeLabel(testTab_, lt("Laycue.Network.TestNotWhileLive"), 11, 500, color::overlay));
+		testLayout_->addWidget(
+			makeLabel(testTab_, lt("Laycue.Update.Heading").toUpper(), 11, 700, color::textTertiary));
+		testLayout_->addWidget(new UpdateCard(updater_, testTab_));
 	}
-	testLayout_->addWidget(
-		makeLabel(testTab_, lt("Laycue.Update.Heading").toUpper(), 11, 700, color::textTertiary));
-	testLayout_->addWidget(new UpdateCard(updater_, testTab_));
 	testLayout_->addStretch(1);
 }
 
@@ -738,6 +748,7 @@ void NetworkDock::applyRecommendation()
 
 void NetworkDock::rebuildAuto()
 {
+	liveState_ = nullptr;
 	page::clear(autoLayout_);
 	const auto group = [&](const QString &title) -> QVBoxLayout * {
 		autoLayout_->addWidget(makeLabel(autoTab_, title.toUpper(), 11, 700, color::textTertiary));
@@ -748,6 +759,71 @@ void NetworkDock::rebuildAuto()
 		autoLayout_->addWidget(card);
 		return v;
 	};
+
+	{
+		QVBoxLayout *v = group(lt("Laycue.Network.WatchTitle"));
+		v->addWidget(makeLabel(autoTab_, lt("Laycue.Network.WatchBody"), 12, 400, color::textSecondary));
+		auto *row = new QHBoxLayout();
+		row->setSpacing(size::gapSmall);
+		auto *edit = new QLineEdit(autoTab_);
+		edit->setText(QString::fromStdString(settings_.youtubeChannel));
+		edit->setPlaceholderText(lt("Laycue.Network.WatchPlaceholder"));
+		edit->setAccessibleName(lt("Laycue.Network.WatchTitle"));
+		row->addWidget(edit, 1);
+		auto *check = button(autoTab_, lt("Laycue.Network.WatchCheck"), "laycueSecondary");
+		row->addWidget(check);
+		v->addLayout(row);
+		liveState_ = makeLabel(autoTab_, QString(), 12, 600, color::textSecondary);
+		v->addWidget(liveState_);
+		const auto save = [this, edit]() {
+			const std::string typed = edit->text().trimmed().toStdString();
+			if (typed == settings_.youtubeChannel)
+				return;
+			settings_.youtubeChannel = typed;
+			changed();
+		};
+		connect(edit, &QLineEdit::editingFinished, this, save);
+		connect(check, &QAbstractButton::clicked, this, [this, save]() {
+			save();
+			if (livePageAddress(settings_.youtubeChannel).empty()) {
+				toast(lt("Laycue.Network.WatchBadName"));
+				return;
+			}
+			liveState_->setText(lt("Laycue.Network.WatchChecking"));
+			session_.checkLivePage();
+		});
+		refreshLiveState();
+	}
+
+	{
+		QVBoxLayout *v = group(lt("Laycue.Network.SafeTitle"));
+		ConnectionSettings now = readConnectionSettings();
+		now.uploadMbps = settings_.last.valid ? settings_.last.measure.lowMbps : 0.0;
+		const std::vector<GuardIssue> issues = checkConnection(now);
+		bool fixable = false;
+		for (const GuardIssue issue : issues) {
+			const char *key = issue == GuardIssue::ReconnectOff        ? "Laycue.Network.IssueReconnect"
+					  : issue == GuardIssue::FewRetries        ? "Laycue.Network.IssueRetries"
+					  : issue == GuardIssue::LongDelay         ? "Laycue.Network.IssueDelay"
+					  : issue == GuardIssue::BoundToOneNetwork ? "Laycue.Network.IssueBound"
+										   : "Laycue.Network.IssueBitrate";
+			fixable = fixable || canFix(issue);
+			v->addWidget(makeLabel(autoTab_, QStringLiteral("!  ") + lt(key), 12, 600, color::overlay));
+		}
+		if (issues.empty())
+			v->addWidget(makeLabel(autoTab_, QStringLiteral("✓  ") + lt("Laycue.Network.SafeAll"), 12, 600,
+					       color::next));
+		if (fixable) {
+			auto *fix = button(autoTab_, lt("Laycue.Network.FixForMe"), "laycuePrimary");
+			connect(fix, &QAbstractButton::clicked, this, [this]() {
+				toast(lt(repairConnectionSettings() ? "Laycue.Network.FixedToast"
+								    : "Laycue.Network.ApplyFailed"));
+				rebuildAuto();
+			});
+			v->addWidget(fix, 0, Qt::AlignLeft);
+		}
+		v->addWidget(makeLabel(autoTab_, lt("Laycue.Network.AutoStopTip"), 11, 400, color::textTertiary));
+	}
 
 	{
 		QVBoxLayout *v = group(lt("Laycue.Network.AutoTitle"));
@@ -787,6 +863,16 @@ void NetworkDock::rebuildAuto()
 	}
 
 	{
+		auto *more = button(autoTab_,
+				    lt(moreAuto_ ? "Laycue.Network.LessOptions" : "Laycue.Network.MoreOptions"),
+				    "laycueLink");
+		connect(more, &QAbstractButton::clicked, this, [this]() {
+			moreAuto_ = !moreAuto_;
+			rebuildAuto();
+		});
+		autoLayout_->addWidget(more, 0, Qt::AlignLeft);
+	}
+	if (moreAuto_) {
 		QVBoxLayout *v = group(lt("Laycue.Network.AutoLimits"));
 		const auto stepper = [&](const QString &label, const QString &value, std::function<void(int)> change) {
 			auto *h = new QHBoxLayout();
@@ -860,6 +946,89 @@ void NetworkDock::rebuildAuto()
 	autoLayout_->addStretch(1);
 }
 
+void NetworkDock::refreshLiveState()
+{
+	if (!liveState_)
+		return;
+	if (settings_.youtubeChannel.empty() || session_.liveCheckedAt() == 0) {
+		liveState_->setText(
+			lt(settings_.youtubeChannel.empty() ? "Laycue.Network.WatchOff" : "Laycue.Network.WatchReady"));
+		return;
+	}
+	const char *key = "Laycue.Network.LiveUnknown";
+	QColor colour = color::textSecondary;
+	switch (session_.liveState()) {
+	case LiveState::Live:
+		key = "Laycue.Network.LiveOn";
+		colour = color::next;
+		break;
+	case LiveState::Offline:
+		key = "Laycue.Network.LiveOff";
+		colour = session_.streaming() ? color::overlay : color::textSecondary;
+		break;
+	case LiveState::Upcoming:
+		key = "Laycue.Network.LiveSoon";
+		colour = color::overlay;
+		break;
+	case LiveState::Unknown:
+		break;
+	}
+	liveState_->setStyleSheet(labelStyle(colour, liveState_->font()));
+	liveState_->setText(
+		lt(key).arg(QDateTime::fromSecsSinceEpoch(session_.liveCheckedAt()).toString(QStringLiteral("h:mm"))));
+}
+
+void NetworkDock::raiseAlarm(const QString &text)
+{
+	setAlarm(text);
+	if (!text.isEmpty())
+		QApplication::beep();
+}
+
+void NetworkDock::onGuardEvent(int event, const QString &detail)
+{
+	const QString extra = detail.isEmpty() ? QString() : QStringLiteral(" (") + detail + QStringLiteral(")");
+	switch (GuardEvent(event)) {
+	case GuardEvent::Started:
+		raiseAlarm(QString());
+		addEvent(lt("Laycue.Network.EvStarted"));
+		break;
+	case GuardEvent::Stopped:
+		raiseAlarm(QString());
+		addEvent(lt("Laycue.Network.EvStopped"));
+		break;
+	case GuardEvent::StoppedByError:
+		addEvent(lt("Laycue.Network.EvStoppedError") + extra);
+		raiseAlarm(lt("Laycue.Network.AlarmStopped"));
+		break;
+	case GuardEvent::Lost:
+		addEvent(lt("Laycue.Network.EvLost") + extra);
+		raiseAlarm(lt("Laycue.Network.AlarmLost"));
+		break;
+	case GuardEvent::Reconnected:
+		addEvent(lt("Laycue.Network.EvReconnected"));
+		raiseAlarm(settings_.youtubeChannel.empty() ? lt("Laycue.Network.AlarmReconnectedCheck") : QString());
+		break;
+	case GuardEvent::Stalled:
+		addEvent(lt("Laycue.Network.EvStalled"));
+		raiseAlarm(lt("Laycue.Network.AlarmStalled"));
+		break;
+	case GuardEvent::Flowing:
+		addEvent(lt("Laycue.Network.EvFlowing"));
+		raiseAlarm(QString());
+		break;
+	case GuardEvent::EndedOnYouTube:
+		addEvent(lt("Laycue.Network.EvEnded"));
+		raiseAlarm(lt("Laycue.Network.AlarmEnded"));
+		break;
+	case GuardEvent::BackOnYouTube:
+		addEvent(lt("Laycue.Network.EvBack"));
+		raiseAlarm(QString());
+		break;
+	}
+	rebuildReport();
+}
+
 void NetworkDock::setAdaptive(bool on)
 {
 	settings_.adaptive = on;
@@ -918,6 +1087,22 @@ void NetworkDock::onStreamStopped(const StreamReport &report)
 void NetworkDock::rebuildReport()
 {
 	page::clear(reportLayout_);
+	const QStringList events = recentEvents(8);
+	if (!events.isEmpty()) {
+		reportLayout_->addWidget(makeLabel(reportTab_, lt("Laycue.Network.EventsTitle").toUpper(), 11, 700,
+						   color::textTertiary));
+		auto *card = new Surface(1, reportTab_);
+		auto *v = new QVBoxLayout(card);
+		v->setSpacing(size::gapSmall);
+		card->setPadding(14, 10, 14, 10);
+		for (const QString &line : events)
+			v->addWidget(makeLabel(card, line, 11, 500, color::textSecondary));
+		auto *open = button(card, lt("Laycue.Network.EventsOpen"), "laycueLink");
+		connect(open, &QAbstractButton::clicked, this,
+			[]() { QDesktopServices::openUrl(QUrl::fromLocalFile(eventLogPath())); });
+		v->addWidget(open, 0, Qt::AlignLeft);
+		reportLayout_->addWidget(card);
+	}
 	if (settings_.history.empty()) {
 		auto *card = new Surface(1, reportTab_);
 		auto *v = new QVBoxLayout(card);
@@ -1021,6 +1206,7 @@ void NetworkDock::handleFrontendEvent(enum obs_frontend_event event)
 	switch (event) {
 	case OBS_FRONTEND_EVENT_EXIT:
 		shuttingDown_ = true;
+		session_.shutDown();
 		test_.disconnect(this);
 		test_.cancel();
 		saveNow();

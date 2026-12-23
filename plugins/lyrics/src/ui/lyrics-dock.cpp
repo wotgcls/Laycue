@@ -1,5 +1,8 @@
 #include "ui/lyrics-dock.hpp"
 
+#include "packs/pack-file.hpp"
+#include "packs/pack-link.hpp"
+#include "slides/look-picker.hpp"
 #include "obs/scene-presence.hpp"
 #include "slides/slide-control.hpp"
 #include "store/online-search.hpp"
@@ -186,8 +189,8 @@ LyricsDock::~LyricsDock() = default;
 
 QWidget *LyricsDock::buildMain()
 {
-	// Two parts with a bar between them, like Scripture: on top the song box, your songs, the song's lines, the quick
-	// strip and Show / Hide, all in one view; below, the song buttons and the looks. Drag the bar to change the split.
+	// Two pages with the big Show button under both: the songs (the box, the list, the song's lines, the quick strip),
+	// and the looks as pictures.
 	auto *main = new QWidget(this);
 	auto *mainLayout = new QVBoxLayout(main);
 	mainLayout->setContentsMargins(0, 0, 0, 0);
@@ -199,14 +202,13 @@ QWidget *LyricsDock::buildMain()
 
 	auto *header = new QHBoxLayout();
 	header->setSpacing(size::gapSmall);
-	header->addWidget(innerLabel(page, lt("Laycue.Lyrics.Heading"), 17, 700, color::cream));
-	header->addStretch(1);
+	presence_ = innerLabel(page, QString(), 12, 500, color::textTertiary);
+	header->addWidget(presence_, 1);
 	status_ = innerLabel(page, QString(), 12, 600, color::textTertiary);
 	status_->setWordWrap(false);
 	header->addWidget(status_);
 	v->addLayout(header);
-	presence_ = innerLabel(page, QString(), 12, 500, color::textTertiary);
-	v->addWidget(presence_);
+	auto *songsPage = v;
 
 	auto *stage = new Surface(2, page);
 	auto *s = new QVBoxLayout(stage);
@@ -235,9 +237,9 @@ QWidget *LyricsDock::buildMain()
 	resultsLayout_->setContentsMargins(0, 0, 4, 0);
 	resultsLayout_->setSpacing(4);
 	resultsBox_->setAutoFillBackground(false);
-	auto *resultsScroll = new ShortScroll(118, stage);
-	resultsScroll->setWidget(resultsBox_);
-	s->addWidget(resultsScroll);
+	resultsScroll_ = new ShortScroll(118, stage);
+	resultsScroll_->setWidget(resultsBox_);
+	s->addWidget(resultsScroll_, 1); // the songs fill the card until one is open
 
 	songTitle_ = innerLabel(stage, QString(), 12, 700, color::overlay);
 	s->addWidget(songTitle_);
@@ -250,7 +252,8 @@ QWidget *LyricsDock::buildMain()
 	slidesScroll_ = new ShortScroll(150, stage);
 	slidesScroll_->setWidget(slidesBox);
 	slidesBox->setAutoFillBackground(false);
-	s->addWidget(slidesScroll_, 1); // the lines take whatever height the card is given
+	slidesScroll_->hide();
+	s->addWidget(slidesScroll_, 2); // the lines take whatever height the card is given
 
 	// The quick strip: what changes mid-song without opening the look editor.
 	quick_ = new slides::QuickBar(true, stage);
@@ -271,34 +274,36 @@ QWidget *LyricsDock::buildMain()
 	});
 	connect(quick_, &slides::QuickBar::fullScreenChosen, this, [this](bool full) {
 		applyQuick(slides::withFullScreen(settings_.styles[size_t(settings_.templateIndex)], full,
-						  lyricsTemplates()[size_t(settings_.templateIndex)].style));
+						  originalLook()));
 	});
 	connect(quick_, &slides::QuickBar::backgroundChosen, this, [this](bool on) {
-		applyQuick(slides::withBackground(settings_.styles[size_t(settings_.templateIndex)], on,
-						  lyricsTemplates()[size_t(settings_.templateIndex)].style));
+		applyQuick(
+			slides::withBackground(settings_.styles[size_t(settings_.templateIndex)], on, originalLook()));
 	});
 	connect(quick_, &slides::QuickBar::colourChosen, this, [this](uint32_t rgb) {
 		applyQuick(slides::withColour(settings_.styles[size_t(settings_.templateIndex)], rgb));
 	});
 	s->addWidget(quick_);
 
-	auto *buttons = new QHBoxLayout();
+	// The big button and the two arrows sit under both pages, so they never scroll away.
+	auto *footer = new QWidget(main);
+	auto *buttons = new QHBoxLayout(footer);
+	buttons->setContentsMargins(size::margin, 6, size::margin, 10);
 	buttons->setSpacing(size::gapSmall);
-	auto *previous = button(stage, QStringLiteral("◀"), "laycueSecondary");
+	auto *previous = button(footer, QStringLiteral("◀"), "laycueSecondary");
 	previous->setAccessibleName(lt("Laycue.Lyrics.Previous"));
 	previous->setToolTip(lt("Laycue.Lyrics.Previous"));
 	connect(previous, &QAbstractButton::clicked, this, [this]() { step(-1); });
 	buttons->addWidget(previous);
-	showButton_ = button(stage, lt("Laycue.Lyrics.Show"), "laycuePrimary");
+	showButton_ = button(footer, lt("Laycue.Lyrics.Show"), "laycuePrimary");
 	showButton_->setMinimumHeight(size::touch);
 	connect(showButton_, &QAbstractButton::clicked, this, &LyricsDock::toggleShown);
 	buttons->addWidget(showButton_, 1);
-	auto *next = button(stage, QStringLiteral("▶"), "laycueSecondary");
+	auto *next = button(footer, QStringLiteral("▶"), "laycueSecondary");
 	next->setAccessibleName(lt("Laycue.Lyrics.Next"));
 	next->setToolTip(lt("Laycue.Lyrics.Next"));
 	connect(next, &QAbstractButton::clicked, this, [this]() { step(1); });
 	buttons->addWidget(next);
-	s->addLayout(buttons);
 
 	// The song's name rides with the lyrics unless switched off.
 	auto *nameRow = new QHBoxLayout();
@@ -324,45 +329,33 @@ QWidget *LyricsDock::buildMain()
 	v = new QVBoxLayout(bottom);
 	v->setContentsMargins(8, 4, 8, 12);
 	v->setSpacing(size::gapSmall + 2);
-	mainLayout->addWidget(stageSplitter(top, bottom, main, true, 0.85), 1);
-
 	// The song itself: write a new one, change this one, or bring one in from a file.
 	auto *songRow = new QHBoxLayout();
 	songRow->setSpacing(size::gapSmall);
-	auto *newSong = button(page, lt("Laycue.Lyrics.New"), "laycueSecondary");
+	auto *newSong = button(top, lt("Laycue.Lyrics.New"), "laycueSecondary");
 	connect(newSong, &QAbstractButton::clicked, this, [this]() { edit(true); });
 	songRow->addWidget(newSong);
-	auto *editSong = button(page, lt("Laycue.Lyrics.Edit"), "laycueSecondary");
+	auto *editSong = button(top, lt("Laycue.Lyrics.Edit"), "laycueSecondary");
 	connect(editSong, &QAbstractButton::clicked, this, [this]() { edit(false); });
 	songRow->addWidget(editSong);
-	auto *import = button(page, lt("Laycue.Lyrics.Import"), "laycueSecondary");
+	auto *import = button(top, lt("Laycue.Lyrics.Import"), "laycueSecondary");
 	connect(import, &QAbstractButton::clicked, this, &LyricsDock::importSong);
 	songRow->addWidget(import);
-	v->addLayout(songRow);
+	songsPage->addLayout(songRow);
+	mainLayout->addWidget(
+		panelPages({{lt("Laycue.Lyrics.Heading"), top}, {lt("Laycue.Packs.Looks"), bottom}}, footer, main), 1);
 
-	v->addWidget(label(page, lt("Laycue.Lyrics.Look"), 11, 600, color::textTertiary));
-	// Packs: sets of templates that suit one theme (the same themes as Scripture's).
-	packs_ = new Segmented(page);
-	QStringList packNames;
-	for (int p = 0; p < kLyricsPackCount; ++p)
-		packNames << lt(lyricsPackKey(p));
-	packs_->setItems(packNames);
-	connect(packs_, &Segmented::changed, this, [this](int pack) {
-		const std::vector<int> members = templatesOfPack(pack);
-		if (!members.empty())
-			useTemplate(members.front());
-	});
-	v->addWidget(packs_);
-	templates_ = new Segmented(page);
-	connect(templates_, &Segmented::changed, this, [this](int position) {
-		if (position >= 0 && position < int(packMembers_.size()))
-			useTemplate(packMembers_[size_t(position)]);
-	});
-	v->addWidget(templates_);
+	QStringList names;
+	for (int i = 0; i < themeSlot(); ++i)
+		names << lt(lyricsTemplates()[size_t(i)].nameKey);
+	looks_ = new slides::LookPicker(slides::LookPicker::Kind::Lyrics, names, page);
+	connect(looks_, &slides::LookPicker::lookChosen, this, &LyricsDock::useTemplate);
+	connect(looks_, &slides::LookPicker::packChosen, this, &LyricsDock::usePack);
+	v->addWidget(looks_);
 	showTemplates();
 	editRow_ = new RowButton(page);
 	editRow_->setTitle(lt("Laycue.Slides.EditLook"));
-	editRow_->setOpen(true);
+	editRow_->setOpen(false); // folded away: choosing a picture is enough for most
 	v->addWidget(editRow_);
 	slides::StyleEditor::Options options;
 	options.showCase = true;
@@ -378,17 +371,17 @@ QWidget *LyricsDock::buildMain()
 		refreshQuick();
 	});
 	connect(editor_, &slides::StyleEditor::resetRequested, this, [this]() {
-		settings_.styles[size_t(settings_.templateIndex)] =
-			lyricsTemplates()[size_t(settings_.templateIndex)].style;
+		settings_.styles[size_t(settings_.templateIndex)] = originalLook();
 		editor_->setStyle(settings_.styles[size_t(settings_.templateIndex)]);
 		saveSettings(settings_);
 		push();
 		refreshQuick();
 	});
 	connect(editRow_, &RowButton::clicked, this, [this]() {
-		editor_->setVisible(!editor_->isVisible());
-		editRow_->setOpen(editor_->isVisible());
+		editor_->setVisible(editor_->isHidden());
+		editRow_->setOpen(!editor_->isHidden());
 	});
+	editor_->hide();
 	v->addWidget(editor_);
 	// Songs can sit on the same background as the verses.
 	auto *matchScripture = button(page, lt("Laycue.Lyrics.UseScriptureBackground"), "laycueSecondary");
@@ -408,7 +401,16 @@ QWidget *LyricsDock::buildMain()
 		toast(lt("Laycue.Lyrics.ScriptureBackgroundUsed"));
 	});
 	v->addWidget(matchScripture);
-	v->addWidget(new UpdateCard(updater_, page));
+	auto *moreRow = new RowButton(page);
+	moreRow->setTitle(lt("Laycue.Packs.MoreOptions"));
+	v->addWidget(moreRow);
+	auto *updates = new UpdateCard(updater_, page);
+	updates->hide();
+	connect(moreRow, &RowButton::clicked, this, [moreRow, updates]() {
+		updates->setVisible(updates->isHidden());
+		moreRow->setOpen(!updates->isHidden());
+	});
+	v->addWidget(updates);
 	v->addStretch(1);
 	refreshQuick();
 	return main;
@@ -700,6 +702,8 @@ void LyricsDock::rebuildSlides()
 	QPointer<QWidget> current;
 	clear(slidesLayout_);
 	auto *parent = slidesLayout_->parentWidget();
+	slidesScroll_->setVisible(!slides_.empty());
+	resultsScroll_->setMaximumHeight(slides_.empty() ? QWIDGETSIZE_MAX : 118);
 	if (slides_.empty()) {
 		songTitle_->setText(songIndex() < 0 ? lt("Laycue.Lyrics.PickASong") : songTitle_->text());
 		return;
@@ -931,6 +935,9 @@ void LyricsDock::applyQuick(const slides::SlideStyle &style)
 
 void LyricsDock::refreshQuick()
 {
+	if (looks_)
+		looks_->setStyles(settings_.styles); // a changed look shows its change in the gallery
+	packs::publishLook("lyrics", packs::styleToJson(settings_.styles[size_t(settings_.templateIndex)]));
 	if (!quick_)
 		return;
 	const int index = songIndex();
@@ -938,26 +945,31 @@ void LyricsDock::refreshQuick()
 			 index < 0 ? 2 : songs_[size_t(index)].linesPerSlide);
 }
 
-// Shows the pack the chosen template belongs to, and that pack's templates.
+// Marks the look in use in the gallery.
 void LyricsDock::showTemplates()
 {
-	const int index = std::clamp(settings_.templateIndex, 0, int(lyricsTemplates().size()) - 1);
-	const int pack = lyricsTemplates()[size_t(index)].pack;
-	packMembers_ = templatesOfPack(pack);
-	QStringList names;
-	int position = 0;
-	for (size_t i = 0; i < packMembers_.size(); ++i) {
-		names << lt(lyricsTemplates()[size_t(packMembers_[i])].nameKey);
-		if (packMembers_[i] == index)
-			position = int(i);
-	}
-	packs_->blockSignals(true);
-	templates_->blockSignals(true);
-	packs_->setCurrent(pack);
-	templates_->setItems(names);
-	templates_->setCurrent(position);
-	packs_->blockSignals(false);
-	templates_->blockSignals(false);
+	looks_->setStyles(settings_.styles);
+	if (settings_.templateIndex == themeSlot())
+		looks_->setCurrentPack(settings_.packId);
+	else
+		looks_->setCurrentLook(settings_.templateIndex);
+}
+
+// A theme pack was chosen, here or in another panel: its look goes into the last place and is used.
+void LyricsDock::usePack(const packs::ThemePack &pack)
+{
+	const slides::SlideStyle &now = settings_.styles[size_t(settings_.templateIndex)];
+	settings_.styles[size_t(themeSlot())] = looks_->styleFrom(pack, now);
+	settings_.packId = pack.id;
+	useTemplate(themeSlot());
+}
+
+slides::SlideStyle LyricsDock::originalLook() const
+{
+	slides::SlideStyle style = lyricsTemplates()[size_t(settings_.templateIndex)].style;
+	if (settings_.templateIndex == themeSlot())
+		looks_->originalOf(settings_.packId, style);
+	return style;
 }
 
 void LyricsDock::updateStatus()

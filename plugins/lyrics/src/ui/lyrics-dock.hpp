@@ -36,6 +36,14 @@ class StyleEditor;
 class QuickBar;
 } // namespace laycue::slides
 
+namespace laycue::slides {
+class LookPicker;
+} // namespace laycue::slides
+
+namespace laycue::packs {
+struct ThemePack;
+} // namespace laycue::packs
+
 namespace laycue::lyrics {
 
 class OnlineSearch;
@@ -77,6 +85,8 @@ private:
 	void addFound(const OnlineSong &found);
 	void useTemplate(int index);
 	void showTemplates();
+	void usePack(const packs::ThemePack &pack);
+	slides::SlideStyle originalLook() const; // the look in use before the operator changed it
 	void toast(const QString &text);
 	int songIndex() const; // the open song in songs_, or -1
 
@@ -102,12 +112,11 @@ private:
 	QWidget *resultsBox_ = nullptr;
 	QLabel *songTitle_ = nullptr;
 	QVBoxLayout *slidesLayout_ = nullptr;
+	QScrollArea *resultsScroll_ = nullptr;
 	QScrollArea *slidesScroll_ = nullptr; // the song's lines, scrolling inside the card
 	ui::ActionButton *showButton_ = nullptr;
 	ui::Switch *songNameSwitch_ = nullptr; // the song's name rides with the lyrics, or it does not
-	ui::Segmented *packs_ = nullptr;       // Classic / Modern / Sanctuary
-	ui::Segmented *templates_ = nullptr;   // the templates of the chosen pack
-	std::vector<int> packMembers_;         // their positions in lyricsTemplates()
+	slides::LookPicker *looks_ = nullptr;  // theme packs and looks, as pictures
 	slides::StyleEditor *editor_ = nullptr;
 	ui::RowButton *editRow_ = nullptr;
 	QLineEdit *editTitle_ = nullptr;

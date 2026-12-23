@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPainter>
 #include <QPainterPath>
 #include <QVBoxLayout>
@@ -139,6 +140,51 @@ StyleEditor::StyleEditor(const Options &options, QWidget *parent) : QWidget(pare
 		emitChanged();
 	});
 	v->addWidget(layout3_);
+	layout4_ = new Segmented(this);
+	layout4_->setItems({lt("Laycue.Slides.TabBar"), lt("Laycue.Slides.CutBar"), lt("Laycue.Slides.Notch")});
+	connect(layout4_, &Segmented::changed, this, [this](int index) {
+		style_.layout = int(Layout::TabBar) + index;
+		emitChanged();
+	});
+	v->addWidget(layout4_);
+	layout5_ = new Segmented(this);
+	layout5_->setItems(
+		{lt("Laycue.Slides.SidePanel"), lt("Laycue.Slides.SideFade"), lt("Laycue.Slides.TopReference")});
+	connect(layout5_, &Segmented::changed, this, [this](int index) {
+		style_.layout = int(Layout::SidePanel) + index;
+		emitChanged();
+	});
+	v->addWidget(layout5_);
+
+	// The word on the tab and the logo in its circle: only for the designs that have a tab.
+	QHBoxLayout *tab = nullptr;
+	tabRow_ = row(this, tab);
+	label_ = new QLineEdit(tabRow_);
+	label_->setMaxLength(int(kMaxLabel));
+	label_->setPlaceholderText(lt("Laycue.Slides.TabWord"));
+	label_->setAccessibleName(lt("Laycue.Slides.TabWord"));
+	connect(label_, &QLineEdit::textEdited, this, [this](const QString &text) {
+		style_.label = text.toStdString();
+		sanitize(style_);
+		emit changed(style_); // no refresh: it would move the cursor while typing
+	});
+	tab->addWidget(label_, 1);
+	badge_ = button(tabRow_, lt("Laycue.Slides.YourLogo"), "laycueSecondary");
+	connect(badge_, &QAbstractButton::clicked, this, [this]() {
+		if (!style_.badge.empty()) {
+			style_.badge.clear(); // the button said "Remove logo"
+			emitChanged();
+			return;
+		}
+		const QString file = QFileDialog::getOpenFileName(this, lt("Laycue.Slides.YourLogo"), QString(),
+								  lt("Laycue.Slides.PictureFiles"));
+		if (!file.isEmpty()) {
+			style_.badge = file.toStdString();
+			emitChanged();
+		}
+	});
+	tab->addWidget(badge_);
+	v->addWidget(tabRow_);
 
 	v->addWidget(innerLabel(this, lt("Laycue.Slides.Behind"), 11, 600, color::textTertiary));
 	fill_ = new Segmented(this);
@@ -182,6 +228,34 @@ StyleEditor::StyleEditor(const Options &options, QWidget *parent) : QWidget(pare
 		emitChanged();
 	});
 	colours->addWidget(colour3_, 1);
+
+	// Which way the colours run, and a texture over them.
+	direction_ = new Segmented(this);
+	direction_->setItems({lt("Laycue.Slides.Diagonal"), lt("Laycue.Slides.Downwards"), lt("Laycue.Slides.Across")});
+	connect(direction_, &Segmented::changed, this, [this](int index) {
+		style_.direction = index;
+		emitChanged();
+	});
+	v->addWidget(direction_);
+	textureLabel_ = innerLabel(this, lt("Laycue.Slides.Texture"), 11, 600, color::textTertiary);
+	v->addWidget(textureLabel_);
+	static const char *const textures[kTextureCount] = {"Laycue.Slides.Texture.0", "Laycue.Slides.Texture.1",
+							    "Laycue.Slides.Texture.2", "Laycue.Slides.Texture.3",
+							    "Laycue.Slides.Texture.4", "Laycue.Slides.Texture.5",
+							    "Laycue.Slides.Texture.6", "Laycue.Slides.Texture.7"};
+	for (int half = 0; half < 2; ++half) {
+		auto *seg = new Segmented(this);
+		QStringList names;
+		for (int i = half * 4; i < half * 4 + 4; ++i)
+			names << lt(textures[i]);
+		seg->setItems(names);
+		connect(seg, &Segmented::changed, this, [this, half](int index) {
+			style_.texture = half * 4 + index;
+			emitChanged();
+		});
+		v->addWidget(seg);
+		(half == 0 ? texture_ : texture2_) = seg;
+	}
 
 	QHBoxLayout *picture = nullptr;
 	pictureRow_ = row(this, picture);
@@ -365,7 +439,18 @@ void StyleEditor::refresh()
 {
 	layout_->setCurrent(style_.layout < 4 ? style_.layout : -1);
 	layout2_->setCurrent(style_.layout >= 4 && style_.layout < 8 ? style_.layout - 4 : -1);
-	layout3_->setCurrent(style_.layout >= 8 ? style_.layout - 8 : -1);
+	layout3_->setCurrent(style_.layout >= 8 && style_.layout < 11 ? style_.layout - 8 : -1);
+	layout4_->setCurrent(style_.layout >= 11 && style_.layout < 14 ? style_.layout - 11 : -1);
+	layout5_->setCurrent(style_.layout >= 14 ? style_.layout - 14 : -1);
+	const Layout where = Layout(style_.layout);
+	tabRow_->setVisible(where == Layout::TabBar || where == Layout::SidePanel);
+	badge_->setVisible(where == Layout::TabBar);
+	badge_->setText(lt(style_.badge.empty() ? "Laycue.Slides.YourLogo" : "Laycue.Slides.RemoveLogo"));
+	if (label_->text().toStdString() != style_.label)
+		label_->setText(QString::fromStdString(style_.label));
+	direction_->setCurrent(style_.direction);
+	texture_->setCurrent(style_.texture < 4 ? style_.texture : -1);
+	texture2_->setCurrent(style_.texture >= 4 ? style_.texture - 4 : -1);
 	fill_->setCurrent(style_.fill);
 	if (case_)
 		case_->setCurrent(style_.textCase);
@@ -399,6 +484,11 @@ void StyleEditor::refresh()
 			     fill == Fill::Moving);
 	colour2_->setVisible(fill == Fill::Gradient || fill == Fill::Moving);
 	colour3_->setVisible(fill == Fill::Moving);
+	direction_->setVisible(fill == Fill::Gradient);
+	const bool textured = fill == Fill::Solid || fill == Fill::Gradient;
+	textureLabel_->setVisible(textured);
+	texture_->setVisible(textured);
+	texture2_->setVisible(textured);
 	pictureRow_->setVisible(fill == Fill::Picture || fill == Fill::Moving);
 	pictureName_->setText(QFileInfo(QString::fromStdString(style_.picture)).fileName());
 	text_->setColour(toQColor(style_.text));

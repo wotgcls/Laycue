@@ -4,6 +4,8 @@ laycue_add_plugin(
     src/plugin-main.cpp
     src/core/adaptive.cpp
     src/core/adaptive.hpp
+    src/core/guard.cpp
+    src/core/guard.hpp
     src/core/health.cpp
     src/core/health.hpp
     src/core/network-settings.cpp
@@ -16,12 +18,18 @@ laycue_add_plugin(
     src/core/speed-analysis.hpp
     src/core/stats.cpp
     src/core/stats.hpp
+    src/features/live-page.cpp
+    src/features/live-page.hpp
     src/features/session.cpp
     src/features/session.hpp
+    src/obs/output-watch.cpp
+    src/obs/output-watch.hpp
     src/obs/speed-test.cpp
     src/obs/speed-test.hpp
     src/obs/stream-stats.cpp
     src/obs/stream-stats.hpp
+    src/store/event-log.cpp
+    src/store/event-log.hpp
     src/store/settings-io.cpp
     src/store/settings-io.hpp
     src/ui/live-chart.cpp

@@ -49,7 +49,7 @@ protected:
 	bool event(QEvent *event) override;
 
 private:
-	enum class Tab { Test, Auto, Report };
+	enum class Tab { Test, Auto, Report }; // shown as Check, Protect and History
 
 	void buildUi();
 	void showTab(Tab tab);
@@ -67,6 +67,9 @@ private:
 	void applyRecommendation();
 	void setAdaptive(bool on);
 	void onBitrateChanged(int fromKbps, int toKbps, int reason);
+	void onGuardEvent(int event, const QString &detail);
+	void raiseAlarm(const QString &text); // empty: take it down
+	void refreshLiveState();
 	void onStreamStopped(const laycue::network::StreamReport &report);
 	Recommendation recommendation() const;
 	Platform currentPlatform() const;
@@ -89,6 +92,8 @@ private:
 	QString noticeText_; // a standing note under the hero (e.g. the encoder ignored a change)
 	bool shuttingDown_ = false;
 	Tab tab_ = Tab::Test;
+	bool moreTest_ = false; // "More options" is open
+	bool moreAuto_ = false;
 
 	laycue::update::Updater updater_{QString::fromUtf8(PLUGIN_VERSION)}; // "Check for updates" in the Test tab
 	QWidget *content_ = nullptr;
@@ -111,6 +116,7 @@ private:
 	QVBoxLayout *autoLayout_ = nullptr;
 	QWidget *reportTab_ = nullptr;
 	QVBoxLayout *reportLayout_ = nullptr;
+	QLabel *liveState_ = nullptr;
 	QWidget *toast_ = nullptr;
 	QLabel *toastText_ = nullptr;
 };

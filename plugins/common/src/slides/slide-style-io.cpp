@@ -19,6 +19,10 @@ void writeStyle(obs_data_t *d, const SlideStyle &s)
 	obs_data_set_int(d, "decor", s.decor);
 	obs_data_set_int(d, "transition", s.transition);
 	obs_data_set_int(d, "line", s.line);
+	obs_data_set_int(d, "texture", s.texture);
+	obs_data_set_int(d, "direction", s.direction);
+	obs_data_set_string(d, "label", s.label.c_str());
+	obs_data_set_string(d, "badge", s.badge.c_str());
 }
 
 SlideStyle readStyle(obs_data_t *d)
@@ -45,6 +49,12 @@ SlideStyle readStyle(obs_data_t *d)
 	s.decor = int(number("decor", s.decor));
 	s.transition = int(number("transition", s.transition));
 	s.line = int(number("line", s.line));
+	s.texture = int(number("texture", s.texture));
+	s.direction = int(number("direction", s.direction));
+	const char *label = obs_data_get_string(d, "label");
+	s.label = label ? label : "";
+	const char *badge = obs_data_get_string(d, "badge");
+	s.badge = badge ? badge : "";
 	sanitize(s);
 	return s;
 }

@@ -15,6 +15,14 @@ void sanitize(SlideStyle &s)
 	s.decor = std::clamp(s.decor, 0, kDecorCount - 1);
 	s.transition = std::clamp(s.transition, 0, int(Transition::Cut));
 	s.line = std::clamp(s.line, 0, kAccentLineCount - 1);
+	s.texture = std::clamp(s.texture, 0, kTextureCount - 1);
+	s.direction = std::clamp(s.direction, 0, kDirectionCount - 1);
+	if (s.label.size() > kMaxLabel) {
+		size_t end = kMaxLabel;
+		while (end > 0 && (static_cast<unsigned char>(s.label[end]) & 0xC0) == 0x80)
+			--end; // never cut a letter in half
+		s.label.resize(end);
+	}
 	s.color1 &= 0xFFFFFF;
 	s.color2 &= 0xFFFFFF;
 	s.color3 &= 0xFFFFFF;
@@ -31,6 +39,8 @@ void copyBackground(const SlideStyle &from, SlideStyle &to)
 	to.color2 = from.color2;
 	to.color3 = from.color3;
 	to.picture = from.picture;
+	to.texture = from.texture;
+	to.direction = from.direction;
 }
 
 bool isAnimated(const SlideStyle &style)
