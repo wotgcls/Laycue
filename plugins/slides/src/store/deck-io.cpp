@@ -52,7 +52,7 @@ std::vector<Deck> loadDecks()
 		Deck deck;
 		deck.id = folder.fileName().toStdString();
 		deck.title = o["title"].toString().toStdString();
-		for (const QJsonValue &v : o["slides"].toArray()) {
+		for (const QJsonValue v : o["slides"].toArray()) {
 			// Only pictures inside the deck's own folder.
 			const QString path = folder.filePath() + QLatin1Char('/') + QFileInfo(v.toString()).fileName();
 			if (QFileInfo::exists(path))

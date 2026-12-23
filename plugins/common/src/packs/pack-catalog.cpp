@@ -65,7 +65,7 @@ void Catalog::fetch(std::function<void(const std::vector<CatalogEntry> &, const 
 			return;
 		}
 		static const QRegularExpression safeName(QStringLiteral("^[a-z0-9-]{1,64}\\.laycuepack$"));
-		for (const QJsonValue &v : QJsonDocument::fromJson(bytes).object()["packs"].toArray()) {
+		for (const QJsonValue v : QJsonDocument::fromJson(bytes).object()["packs"].toArray()) {
 			const QJsonObject o = v.toObject();
 			CatalogEntry entry;
 			QString problem;
