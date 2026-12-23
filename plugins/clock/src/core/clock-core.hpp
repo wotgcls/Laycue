@@ -3,6 +3,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 namespace laycue::clock {
 
@@ -74,5 +75,15 @@ std::string formatTimeOfDay24(int secondOfDay);
 int shiftTimeOfDay(int secondOfDay, int deltaSeconds);
 // A wait in a few plain words: "under 1 min", "42 min", "1 h 05 min", "5 h".
 std::string describeWait(double seconds);
+
+struct Box {
+	double x = 0;
+	double y = 0;
+	double w = 0;
+	double h = 0;
+};
+// Where to put `box` so it covers none of `others` (a logo, say): beside them if there is room on the canvas, else
+// below or above. Stays where it is if it is clear already, or if there is no free place.
+Box keepClear(const Box &box, const std::vector<Box> &others, double canvasWidth, double canvasHeight, double gap);
 
 } // namespace laycue::clock

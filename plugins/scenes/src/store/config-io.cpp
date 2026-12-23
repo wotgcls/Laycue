@@ -166,6 +166,11 @@ OBSData configToData(const Config &config)
 			obs_data_set_int(item, "backdrop", int(l.backdrop));
 			obs_data_set_string(item, "backdropPicture", l.backdropPicture.c_str());
 			obs_data_set_bool(item, "animated", l.animated);
+			obs_data_set_bool(item, "keepClear", l.keepClear);
+			obs_data_set_double(item, "topRoom", l.topRoom);
+			obs_data_set_double(item, "topFrom", l.topFrom);
+			obs_data_set_double(item, "topTo", l.topTo);
+			obs_data_set_string(item, "partsKey", l.partsKey.c_str());
 			obs_data_set_int(item, "frameVersion", l.frameVersion);
 			obs_data_set_string(item, "bibleLook", l.bibleLook.c_str());
 			obs_data_set_string(item, "framePath", l.framePath.c_str());
@@ -317,6 +322,12 @@ Config configFromData(obs_data_t *data)
 			if (l.backdropPicture.empty() && l.backdrop == Backdrop::Picture)
 				l.backdropPicture = l.background; // saved before there was a choice
 			l.animated = obs_data_get_bool(item, "animated");
+			l.keepClear = !obs_data_has_user_value(item, "keepClear") ||
+				      obs_data_get_bool(item, "keepClear");
+			l.topRoom = obs_data_get_double(item, "topRoom");
+			l.topFrom = obs_data_get_double(item, "topFrom");
+			l.topTo = obs_data_get_double(item, "topTo");
+			l.partsKey = getString(item, "partsKey");
 			l.frameVersion = int(obs_data_get_int(item, "frameVersion"));
 			l.bibleLook = getString(item, "bibleLook");
 			l.framePath = getString(item, "framePath");

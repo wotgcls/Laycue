@@ -50,3 +50,7 @@ says so if that time has already passed today (then it counts to tomorrow). It s
 The caption and the digits make way for a message: **Service is live**. Change the words in the panel under the caption.
 Under **Look**, *When the time is up* also offers **Count on** (`+00:12`, for a speaker who runs over) and **Stop at 0**.
 Laycue does not start the stream by itself; that stays with the operator.
+
+## Staying clear of a logo
+
+If a logo or another small picture in the live scene is where the timer would be, the timer moves beside it (or below or above it if there is no room). It goes back when the logo is hidden.

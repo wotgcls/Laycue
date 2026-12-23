@@ -16,6 +16,7 @@
 #include <ctime>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace laycue::clock {
 
@@ -33,6 +34,7 @@ struct ClockSource {
 	Level lastLevel = Level::Normal;
 	int lastFraction = -1;
 	bool dirty = true;
+	std::vector<Box> others; // logos and such in the scene on air: the timer steps aside for them
 
 	QImage image;
 	int imageX = 0;
@@ -262,6 +264,14 @@ void tick(void *data, float)
 		s->image = rendered.image.convertToFormat(QImage::Format_RGBA8888); // OBS draws straight alpha
 		s->imageX = rendered.x;
 		s->imageY = rendered.y;
+		if (!rendered.fullScreen && !s->others.empty()) {
+			const Box box{double(rendered.x + rendered.pad), double(rendered.y + rendered.pad),
+				      double(rendered.image.width() - 2 * rendered.pad),
+				      double(rendered.image.height() - 2 * rendered.pad)};
+			const Box moved = keepClear(box, s->others, s->canvasW, s->canvasH, s->canvasH * 0.02);
+			s->imageX += int(std::lround(moved.x - box.x));
+			s->imageY += int(std::lround(moved.y - box.y));
+		}
 		s->uploadPending = true;
 		s->lastText = shown;
 		s->lastLevel = reading.level;
@@ -382,6 +392,26 @@ void procAdjust(void *data, calldata_t *cd)
 	s->dirty = true;
 }
 
+// boxes: a pointer to a std::vector<Box>, read during the call.
+void procOthers(void *data, calldata_t *cd)
+{
+	auto *s = static_cast<ClockSource *>(data);
+	const auto *boxes = static_cast<const std::vector<Box> *>(calldata_ptr(cd, "boxes"));
+	if (!boxes)
+		return;
+	std::lock_guard<std::mutex> lock(s->mutex);
+	const bool same = std::equal(boxes->begin(), boxes->end(), s->others.begin(), s->others.end(),
+				     [](const Box &a, const Box &b) {
+					     return std::fabs(a.x - b.x) + std::fabs(a.y - b.y) + std::fabs(a.w - b.w) +
+							    std::fabs(a.h - b.h) <
+						    2.0;
+				     });
+	if (same)
+		return;
+	s->others = *boxes;
+	s->dirty = true;
+}
+
 // running (0/1), the number on screen in seconds, level (0 normal, 1 warning, 2 over), finished (0/1), overtime (0/1)
 void procState(void *data, calldata_t *cd)
 {
@@ -424,6 +454,7 @@ void *createWithControls(obs_data_t *settings, obs_source_t *source)
 	proc_handler_add(ph, "void laycue_clock_toggle()", procToggle, s);
 	proc_handler_add(ph, "void laycue_clock_reset()", procReset, s);
 	proc_handler_add(ph, "void laycue_clock_adjust(int seconds)", procAdjust, s);
+	proc_handler_add(ph, "void laycue_clock_others(in ptr boxes)", procOthers, s);
 	proc_handler_add(
 		ph,
 		"void laycue_clock_state(out int running, out float seconds, out int level, out int finished, out int overtime, out int countdown)",

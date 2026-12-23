@@ -1,11 +1,15 @@
 #include "obs/clock-control.hpp"
 
+#include "core/clock-core.hpp"
 #include "obs/clock-source.hpp"
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
+#include <graphics/matrix4.h>
 #include <obs.hpp>
 #include <plugin-support.h>
+
+#include <algorithm>
 
 namespace laycue::clock {
 
@@ -128,6 +132,57 @@ bool adjustClock(const std::string &n, int seconds)
 	const bool ok = call(n, "laycue_clock_adjust", &cd);
 	calldata_free(&cd);
 	return ok;
+}
+
+void stepAside(const std::string &sourceName)
+{
+	struct Search {
+		std::string clock;
+		double w = 0, h = 0;
+		bool here = false;
+		std::vector<Box> boxes;
+	} search;
+	search.clock = sourceName;
+	obs_video_info ovi;
+	if (!obs_get_video_info(&ovi))
+		return;
+	search.w = ovi.base_width;
+	search.h = ovi.base_height;
+	OBSSourceAutoRelease current = obs_frontend_get_current_scene();
+	obs_scene_t *scene = current ? obs_scene_from_source(current) : nullptr;
+	if (!scene)
+		return;
+	obs_scene_enum_items(
+		scene,
+		[](obs_scene_t *, obs_sceneitem_t *item, void *param) {
+			auto *s = static_cast<Search *>(param);
+			obs_source_t *source = obs_sceneitem_get_source(item);
+			if (!source || !obs_sceneitem_visible(item))
+				return true;
+			if (str(obs_source_get_name(source)) == s->clock) {
+				s->here = true;
+				return true;
+			}
+			matrix4 m;
+			obs_sceneitem_get_box_transform(item, &m);
+			const double x[4] = {m.t.x, m.t.x + m.x.x, m.t.x + m.y.x, m.t.x + m.x.x + m.y.x};
+			const double y[4] = {m.t.y, m.t.y + m.x.y, m.t.y + m.y.y, m.t.y + m.x.y + m.y.y};
+			const auto [left, right] = std::minmax_element(x, x + 4);
+			const auto [top, bottom] = std::minmax_element(y, y + 4);
+			const Box box{*left, *top, *right - *left, *bottom - *top};
+			// Something small: a logo, a badge. Cameras, slides and full-screen layers are what the timer sits on.
+			if (box.w > 4 && box.h > 4 && box.w * box.h < s->w * s->h * 0.06)
+				s->boxes.push_back(box);
+			return true;
+		},
+		&search);
+	if (!search.here)
+		return;
+	calldata_t cd;
+	calldata_init(&cd);
+	calldata_set_ptr(&cd, "boxes", &search.boxes);
+	call(sourceName, "laycue_clock_others", &cd);
+	calldata_free(&cd);
 }
 
 ClockStatus statusOf(const std::string &sourceName)

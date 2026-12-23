@@ -4,7 +4,9 @@
 
 using laycue::RectF;
 
+#include <algorithm>
 #include <cmath>
+#include <string>
 #define CHECK_NEAR(a, b, e) CHECK(std::fabs((a) - (b)) < (e))
 
 TEST_CASE("layouts: every template has slots and a known id")
@@ -105,4 +107,71 @@ TEST_CASE("layouts: a speaker can be followed only in a part narrower than the c
 	CHECK(canFollow(*findTemplate("side-by-side"), 1));
 	CHECK(!canFollow(*speaker, -1));
 	CHECK(!canFollow(*speaker, 9));
+}
+
+TEST_CASE("layouts: with a background the parts line up from edge to edge, clear of the words and the logo")
+{
+	using namespace laycue;
+	const double W = 1920, H = 1080, gap = 39;
+	const PartSize camera{1920, 1080, false}, slides{1920, 1080, true};
+	const Room rooms[] = {{0, 0}, {0, H * kWordsRoom}, {248, H * kWordsRoom}};
+	for (const Room &room : rooms) {
+		for (int split : {0, 20, 40, 50, 65, 80}) {
+			const LayoutTemplate shape = withSplit(*findTemplate("speaker-and-slides"), split);
+			const std::vector<RectF> r = arrangeParts(shape, W, H, gap, room, {camera, slides});
+			CHECK_EQ(int(r.size()), 2);
+			CHECK_NEAR(r[0].x, gap, 0.01);           // from one edge...
+			CHECK_NEAR(r[1].right(), W - gap, 0.01); // ...to the other
+			CHECK_NEAR(r[1].x - r[0].right(), gap, 0.01);
+			CHECK_NEAR(r[0].y, r[1].y, 0.01); // one top line, one bottom line
+			CHECK_NEAR(r[0].h, r[1].h, 0.01);
+			CHECK_NEAR(r[1].w / r[1].h, 16.0 / 9.0, 0.01); // the slides show whole
+			CHECK(r[0].w > 100);
+			CHECK(r[0].y >= std::max(gap, room.top) - 0.01);
+			CHECK(r[0].bottom() <= H - std::max(gap, room.bottom) + 0.01);
+		}
+	}
+	// Every other shape stays clear of the words too, and its parts never touch.
+	for (const LayoutTemplate &shape : layoutTemplates()) {
+		for (bool whole : {false, true}) {
+			const PartSize size{1920, 1080, whole};
+			const std::vector<RectF> r = arrangeParts(shape, W, H, gap, rooms[2], {size, size, size, size});
+			CHECK_EQ(r.size(), shape.shapes.size());
+			for (size_t i = 0; i < r.size(); ++i) {
+				CHECK(r[i].w > 50 && r[i].h > 50);
+				CHECK(r[i].x >= gap - 0.01 && r[i].right() <= W - gap + 0.01);
+				CHECK(r[i].y >= 248 - 0.01 && r[i].bottom() <= H - H * kWordsRoom + 0.01);
+				for (size_t k = 0; k < i && std::string(shape.id) != "picture-in-picture"; ++k)
+					CHECK(intersect(r[i], r[k]).area() < 0.01);
+			}
+		}
+	}
+	CHECK(arrangeParts(*findTemplate("full"), 0, 0, gap, {}, {}).empty());
+}
+
+TEST_CASE("layouts: room at the top is only kept for something small that is there")
+{
+	using namespace laycue;
+	CHECK_EQ(topRoomFor({}, 1080, 39).top, 0.0);
+	CHECK_EQ(topRoomFor({{1670, 65, 160, 160}}, 1080, 39).top, 256.0); // a logo in the corner
+	CHECK_EQ(topRoomFor({{0, 0, 1920, 1080}}, 1080, 39).top, 0.0);     // a full overlay is not a logo
+	CHECK_EQ(topRoomFor({{700, 440, 500, 200}}, 1080, 39).top, 0.0);   // a timer in the middle
+	CHECK_EQ(topRoomFor({{100, 900, 160, 100}}, 1080, 39).top, 0.0);   // a logo at the bottom
+}
+
+TEST_CASE("layouts: a speaker who is not under the logo keeps the full height")
+{
+	using namespace laycue;
+	const LayoutTemplate &shape = *findTemplate("speaker-and-slides");
+	const std::vector<PartSize> sizes = {{1920, 1080, false}, {1920, 1080, true}};
+	Room room = topRoomFor({{1670, 65, 160, 160}}, 1080, 39); // top right, over the slides
+	room.bottom = 1080 * kWordsRoom;
+	std::vector<RectF> r = arrangeParts(shape, 1920, 1080, 39, room, sizes);
+	CHECK_NEAR(r[0].y, 39, 0.01);
+	CHECK_NEAR(r[0].bottom(), r[1].bottom(), 0.01); // the same line at the bottom
+	CHECK(r[1].y >= 225);
+	CHECK(r[0].w / r[0].h < 1.6); // narrower than the camera, so there is something to follow with
+	room.topFrom = 60;            // a logo top left as well: both parts make way
+	r = arrangeParts(shape, 1920, 1080, 39, room, sizes);
+	CHECK_NEAR(r[0].y, r[1].y, 0.01);
 }

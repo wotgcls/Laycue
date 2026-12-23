@@ -552,6 +552,8 @@ Rendered renderClock(const ClockFonts &fonts, const RenderRequest &request)
 			r.background = r.background == Background::FullScreen ? r.background : Background::Card;
 			r.sizePercent *= 1.5;
 		}
+		if (r.design == Design::Minimal)
+			r.sizePercent *= 0.7; // it was picked to take little room, and words are wider than digits
 	}
 	const QColor main = r.message.isEmpty() ? levelColour(r, r.text) : r.text;
 	const QColor accent = levelColour(r, r.accent);
@@ -585,6 +587,7 @@ Rendered renderClock(const ClockFonts &fonts, const RenderRequest &request)
 		draw(c, size);
 		p.end();
 		out.image = std::move(image);
+		out.fullScreen = true;
 		return out;
 	}
 
@@ -602,6 +605,7 @@ Rendered renderClock(const ClockFonts &fonts, const RenderRequest &request)
 	draw(c, size);
 	p.end();
 	out.image = std::move(image);
+	out.pad = pad;
 	out.x = int(std::lround(x * canvasScale)) - pad;
 	out.y = int(std::lround(y * canvasScale)) - pad;
 	return out;

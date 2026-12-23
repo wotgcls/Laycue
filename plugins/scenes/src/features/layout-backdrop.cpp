@@ -23,6 +23,7 @@
 #include <QSaveFile>
 #include <QUuid>
 
+#include <cmath>
 #include <vector>
 
 namespace laycue {
@@ -78,22 +79,14 @@ std::string lookKey()
 	return QCryptographicHash::hash(json, QCryptographicHash::Sha1).toHex().toStdString();
 }
 
-// The parts as viewers see them: a picture shown whole gets its frame around the picture, not around empty space.
-std::vector<RectF> framedParts(const Layout &layout, const LayoutTemplate &shape, const Canvas &canvas)
+std::string keyOf(const std::vector<RectF> &parts)
 {
-	std::vector<RectF> parts =
-		slotRects(withSplit(shape, layout.split), canvas.w, canvas.h, frameGap(canvas.w, canvas.h));
-	for (size_t i = 0; i < parts.size() && i < layout.sources.size(); ++i) {
-		if (layout.fit != FitMode::Whole || int(i) == layout.follow)
-			continue;
-		OBSSourceAutoRelease source = obs_get_source_by_uuid(layout.sources[i].uuid.c_str());
-		if (!source)
-			continue;
-		double w = 0, h = 0;
-		sourceSize(source, canvas, w, h);
-		parts[i] = fitInsideWindow(w, h, parts[i]).box;
+	std::string key;
+	for (const RectF &p : parts) {
+		for (double v : {p.x, p.y, p.w, p.h})
+			key += std::to_string(std::lround(v)) + " ";
 	}
-	return parts;
+	return key;
 }
 
 bool filesExist(const Layout &layout)
@@ -111,8 +104,7 @@ QImage bibleBackdrop(int width, int height)
 
 bool drawLayoutPictures(Layout &layout)
 {
-	const LayoutTemplate *shape = findTemplate(layout.templateId);
-	if (!shape)
+	if (!findTemplate(layout.templateId))
 		return false;
 	if (layout.backdrop != Backdrop::Bible && layout.backdropPicture.empty()) {
 		layout.background.clear();
@@ -148,15 +140,39 @@ bool drawLayoutPictures(Layout &layout)
 			return false;
 	}
 	const Metal metal = lost ? (layout.metal == "silver" ? Metal::Silver : Metal::Gold) : metalFor(picture);
-	if (!renderFramePicture(framePath, w, h, framedParts(layout, *shape, canvas),
-				frameThickness(canvas.w, canvas.h), metal))
+	const std::vector<RectF> parts = partBoxes(layout);
+	if (!renderFramePicture(framePath, w, h, parts, frameThickness(canvas.w, canvas.h), metal))
 		return false;
 	layout.background = background;
 	layout.framePath = framePath;
 	layout.metal = metal == Metal::Silver ? "silver" : "gold";
 	layout.bibleLook = look;
 	layout.frameVersion = kFrameVersion;
+	layout.partsKey = keyOf(parts);
 	return true;
+}
+
+void arrangeLayout(App &app, const Layout &layout)
+{
+	if (layout.background.empty()) {
+		fitLayout(layout);
+		return;
+	}
+	Layout fresh = layout;
+	measureTopRoom(fresh);
+	if (keyOf(partBoxes(fresh)) == layout.partsKey || !drawLayoutPictures(fresh)) {
+		fitLayout(
+			layout); // nothing moved, or the frames can't be drawn: they still match the parts as they were
+		return;
+	}
+	showLayoutPictures(fresh);
+	fitLayout(fresh);
+	app.modify([&](Config &config) {
+		for (Layout &l : config.layouts) {
+			if (l.id == fresh.id)
+				l = fresh;
+		}
+	});
 }
 
 void refreshLayoutPictures(App &app)
@@ -176,6 +192,8 @@ void refreshLayoutPictures(App &app)
 			continue;
 		}
 		Layout fresh = layout;
+		if (newFrames)
+			measureTopRoom(fresh);
 		if (drawLayoutPictures(fresh)) {
 			showLayoutPictures(fresh);
 			if (newFrames)

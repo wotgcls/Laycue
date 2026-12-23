@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <utility>
 #include <cstdio>
 
 namespace laycue::clock {
@@ -263,6 +264,41 @@ std::string describeWait(double seconds)
 		std::snprintf(buffer, sizeof(buffer), "%ld h %02ld min", minutes / 60, minutes % 60);
 	}
 	return buffer;
+}
+
+Box keepClear(const Box &box, const std::vector<Box> &others, double canvasWidth, double canvasHeight, double gap)
+{
+	const auto clear = [&](const Box &b, double room) {
+		return std::none_of(others.begin(), others.end(), [&](const Box &o) {
+			return b.x < o.x + o.w + room && o.x < b.x + b.w + room && b.y < o.y + o.h + room &&
+			       o.y < b.y + b.h + room;
+		});
+	};
+	if (clear(box, 0.0))
+		return box;
+	const auto best = [&](bool sideways) {
+		Box found = box;
+		double least = -1.0;
+		for (const Box &o : others) {
+			for (int side = 0; side < 2; ++side) {
+				Box b = box;
+				if (sideways)
+					b.x = side == 0 ? o.x - gap - box.w : o.x + o.w + gap;
+				else
+					b.y = side == 0 ? o.y - gap - box.h : o.y + o.h + gap;
+				const double moved = std::fabs(b.x - box.x) + std::fabs(b.y - box.y);
+				const bool on = b.x >= 0 && b.y >= 0 && b.x + b.w <= canvasWidth &&
+						b.y + b.h <= canvasHeight;
+				if (on && clear(b, gap * 0.9) && (least < 0.0 || moved < least)) {
+					found = b;
+					least = moved;
+				}
+			}
+		}
+		return std::pair(found, least >= 0.0);
+	};
+	const auto [beside, fits] = best(true);
+	return fits ? beside : best(false).first;
 }
 
 } // namespace laycue::clock

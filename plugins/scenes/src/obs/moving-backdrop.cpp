@@ -140,9 +140,10 @@ void tick(void *data, float seconds)
 {
 	auto *b = static_cast<Backdrop *>(data);
 	try {
-		if (!obs_source_showing(b->source))
-			return;
 		std::lock_guard<std::mutex> lock(b->mutex);
+		// Off screen it stands still, but its first picture is ready: Laycue's small pictures of a scene show it too.
+		if (!obs_source_showing(b->source) && !b->load)
+			return;
 		uint32_t w = b->w, h = b->h;
 		canvasSize(w, h);
 		if (w != b->w || h != b->h) {

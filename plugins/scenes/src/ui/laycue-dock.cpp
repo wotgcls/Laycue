@@ -1122,7 +1122,7 @@ void LaycueDock::onShotClicked(const std::string &uuid)
 		if (const Pushback *pushback = pushbackForScene(uuid))
 			layoutPushback(*pushback); // a camera's real size is only known once OBS has drawn it
 		if (const Layout *layout = layoutForScene(uuid))
-			fitLayout(*layout);
+			arrangeLayout(app_, *layout);
 		if (studioModeActive())
 			showInPreview(uuid);
 		// Show the still we already have straight away; faster refreshes follow.
@@ -1143,7 +1143,7 @@ void LaycueDock::goLive(bool instant, std::optional<std::string> requeue)
 	if (const Pushback *pushback = pushbackForScene(target))
 		layoutPushback(*pushback);
 	if (const Layout *layout = layoutForScene(target))
-		fitLayout(*layout);
+		arrangeLayout(app_, *layout);
 
 	suppressPreview_ = studioModeActive();
 	if (suppressPreview_)
@@ -1314,8 +1314,9 @@ void LaycueDock::openSettings()
 	connect(page, &ui::SettingsPage::refitAllRequested, this, [this]() {
 		for (const Pushback &pushback : app_.config().pushbacks)
 			layoutPushback(pushback);
-		for (const Layout &layout : app_.config().layouts)
-			fitLayout(layout);
+		const std::vector<Layout> layouts = app_.config().layouts; // a copy: arranging can change the config
+		for (const Layout &layout : layouts)
+			arrangeLayout(app_, layout);
 	});
 	openPage(page);
 }
@@ -1394,7 +1395,7 @@ void LaycueDock::layoutMenu(const std::string &layoutId, const QPoint &globalPos
 	}
 	QAction *refit = menu.addAction(text("Laycue.Layouts.Refit"));
 	connect(refit, &QAction::triggered, this, [this, layout]() {
-		fitLayout(layout);
+		arrangeLayout(app_, layout);
 		showToast(text("Laycue.Pushbacks.Refitted").arg(fromStd(layout.name)));
 	});
 	if (!locked) {

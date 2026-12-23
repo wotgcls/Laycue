@@ -223,6 +223,16 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 	movingSeg_->setItems({lt("Laycue.Layout.Still"), lt("Laycue.Layout.Animated")});
 	movingSeg_->setAccessibleName(lt("Laycue.Layout.Background"));
 	c->addWidget(movingSeg_);
+	clearRow_ = new QWidget(card);
+	auto *clearLayout = new QHBoxLayout(clearRow_);
+	clearLayout->setContentsMargins(0, 0, 0, 0);
+	clearLayout->setSpacing(size::gapSmall);
+	clearLayout->addWidget(innerLabel(clearRow_, lt("Laycue.Layout.KeepClear"), 12, 600, color::textSecondary), 1);
+	clearSwitch_ = new Switch(clearRow_);
+	clearSwitch_->setAccessibleName(lt("Laycue.Layout.KeepClear"));
+	clearSwitch_->setOn(true);
+	clearLayout->addWidget(clearSwitch_);
+	c->addWidget(clearRow_);
 	backgroundLabel_ = innerLabel(card, QString(), 11, 400, color::textTertiary);
 	backgroundLabel_->setWordWrap(true);
 	c->addWidget(backgroundLabel_);
@@ -266,6 +276,7 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 		settingName_ = false;
 		background_ = existing_.backdropPicture;
 		movingSeg_->setCurrent(existing_.animated ? 1 : 0);
+		clearSwitch_->setOn(existing_.keepClear);
 		blurSwitch_->setOn(existing_.backdrop == Backdrop::Blurred);
 		backgroundSeg_->setCurrent(existing_.backdrop == Backdrop::Bible ? kBible
 					   : background_.empty()                 ? kNone
@@ -449,6 +460,7 @@ void NewLayoutPage::showBackground()
 	const int kind = backgroundSeg_->current();
 	backgroundRow_->setVisible(kind == kPicture);
 	movingSeg_->setVisible(kind != kNone);
+	clearRow_->setVisible(kind != kNone);
 	QImage picture;
 	if (kind == kBible) {
 		picture = bibleBackdrop(320, 180);
@@ -525,6 +537,8 @@ void NewLayoutPage::create()
 						     : Backdrop::Picture;
 	layout.animated = kind != kNone && movingSeg_->current() == 1;
 	layout.backdropPicture = kind == kPicture ? background_ : std::string();
+	layout.keepClear = clearSwitch_->isChecked();
+	measureTopRoom(layout); // nothing yet in a new one
 	if (!drawLayoutPictures(layout)) {
 		errorLabel_->setText(lt("Laycue.Layout.BackgroundFailed"));
 		errorLabel_->show();

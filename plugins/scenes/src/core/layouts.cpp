@@ -1,6 +1,7 @@
 #include "core/layouts.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace laycue {
@@ -127,6 +128,137 @@ std::vector<RectF> slotRects(const LayoutTemplate &layout, double canvasWidth, d
 		rects.push_back(r);
 	}
 	return rects;
+}
+
+namespace {
+
+double shapeOf(const PartSize &size)
+{
+	return size.w > 0 && size.h > 0 ? size.w / size.h : 16.0 / 9.0;
+}
+
+// Two parts in a row, in `area`: the row is as tall as its picture shown whole, and always as wide as the area.
+std::vector<RectF> arrangeRow(const LayoutTemplate &layout, const RectF &area, double gap, const Room &room,
+			      const std::vector<PartSize> &sizes)
+{
+	const double wide = area.w - gap;
+	double w[2] = {wide * layout.shapes[0].w, wide * layout.shapes[1].w};
+	double h[2] = {area.h, area.h};
+	const bool whole[2] = {sizes[0].whole, sizes[1].whole};
+	for (int i = 0; i < 2; ++i) {
+		if (whole[i])
+			h[i] = w[i] / shapeOf(sizes[size_t(i)]);
+	}
+	if (whole[0] != whole[1]) {
+		// The whole picture decides the height; the other part takes that height and the width that is left.
+		const int fixed = whole[0] ? 0 : 1;
+		h[fixed] = std::min(h[fixed], area.h);
+		w[fixed] = h[fixed] * shapeOf(sizes[size_t(fixed)]);
+		w[1 - fixed] = wide - w[fixed];
+		h[1 - fixed] = h[fixed];
+	} else if (whole[0]) {
+		const double most = std::max(h[0], h[1]);
+		const double scale = most > area.h ? area.h / most : 1.0;
+		for (int i = 0; i < 2; ++i) {
+			w[i] *= scale;
+			h[i] *= scale;
+		}
+	}
+	const double x = area.x + (area.w - w[0] - w[1] - gap) / 2.0, middle = area.y + area.h / 2.0;
+	std::vector<RectF> parts = {{x, middle - h[0] / 2.0, w[0], h[0]},
+				    {x + w[0] + gap, middle - h[1] / 2.0, w[1], h[1]}};
+	// A part that fills and is not under what is at the top goes all the way up, if that is worth it.
+	for (size_t i = 0; i < 2 && room.topTo > room.topFrom; ++i) {
+		RectF &p = parts[i];
+		const bool under = p.x < room.topTo + gap && room.topFrom - gap < p.right();
+		if (!whole[i] && !under && p.y - gap > p.h * 0.2) {
+			p.h = p.bottom() - gap;
+			p.y = gap;
+		}
+	}
+	return parts;
+}
+
+RectF inside(const PartSize &size, const RectF &box)
+{
+	return size.whole ? fitInsideWindow(shapeOf(size) * 1000.0, 1000.0, box).box : box;
+}
+
+} // namespace
+
+std::vector<RectF> arrangeParts(const LayoutTemplate &layout, double canvasWidth, double canvasHeight, double gap,
+				const Room &room, const std::vector<PartSize> &given)
+{
+	if (canvasWidth <= 0 || canvasHeight <= 0)
+		return {};
+	std::vector<PartSize> sizes = given;
+	sizes.resize(layout.shapes.size());
+	gap = std::max(0.0, std::min(gap, std::min(canvasWidth, canvasHeight) / 8.0));
+	const double top = std::max(gap, std::min(room.top, canvasHeight * 0.4));
+	const double bottom = std::max(gap, std::min(room.bottom, canvasHeight * 0.4));
+	const RectF area{gap, top, canvasWidth - 2 * gap, canvasHeight - top - bottom};
+	if (splitsHorizontally(layout))
+		return arrangeRow(layout, area, gap, room, sizes);
+
+	std::vector<RectF> parts;
+	if (std::string(layout.id) == "picture-in-picture") {
+		const RectF main = inside(sizes[0], area);
+		const double w = main.w * layout.shapes[1].w, h = w * canvasHeight / canvasWidth;
+		RectF corner = inside(sizes[1], {0, 0, w, h});
+		corner.x = main.right() - gap - corner.w;
+		corner.y = main.bottom() - gap - corner.h;
+		return {main, corner};
+	}
+	// Cells of the area. Pictures shown whole are drawn together, so the space between them is the same everywhere.
+	double cellW = 0, cellH = 0;
+	int columns = 1, rows = 1;
+	for (size_t i = 0; i < layout.shapes.size(); ++i) {
+		const SlotShape &s = layout.shapes[i];
+		columns = std::max(columns, int(1.0 / std::max(0.01, s.w) + 0.5));
+		rows = s.w > 0.9999 && layout.shapes.size() > 1 ? int(layout.shapes.size())
+								: std::max(rows, int(1.0 / std::max(0.01, s.h) + 0.5));
+	}
+	const double wide = area.w - (columns - 1) * gap, tall = area.h - (rows - 1) * gap;
+	for (size_t i = 0; i < layout.shapes.size(); ++i) {
+		const RectF box = inside(sizes[i], {0, 0, wide * layout.shapes[i].w, tall * layout.shapes[i].h});
+		parts.push_back(box);
+		cellW = std::max(cellW, box.w);
+		cellH += box.h;
+	}
+	if (columns == 1) { // one above the other, or a single part
+		double y = area.y + (area.h - cellH - (rows - 1) * gap) / 2.0;
+		for (RectF &p : parts) {
+			p.x = area.x + (area.w - p.w) / 2.0;
+			p.y = y;
+			y += p.h + gap;
+		}
+		return parts;
+	}
+	cellH = 0;
+	for (const RectF &p : parts)
+		cellH = std::max(cellH, p.h);
+	const double left = area.x + (area.w - columns * cellW - (columns - 1) * gap) / 2.0;
+	const double up = area.y + (area.h - rows * cellH - (rows - 1) * gap) / 2.0;
+	for (size_t i = 0; i < parts.size(); ++i) {
+		const int column = int(layout.shapes[i].x * columns + 0.5), row = int(layout.shapes[i].y * rows + 0.5);
+		parts[i].x = left + column * (cellW + gap) + (cellW - parts[i].w) / 2.0;
+		parts[i].y = up + row * (cellH + gap) + (cellH - parts[i].h) / 2.0;
+	}
+	return parts;
+}
+
+Room topRoomFor(const std::vector<RectF> &spots, double canvasHeight, double gap)
+{
+	Room room;
+	for (const RectF &spot : spots) {
+		if (spot.empty() || spot.y >= canvasHeight * 0.15 || spot.bottom() > canvasHeight * kMostTopRoom)
+			continue;
+		const bool first = room.top <= 0;
+		room.top = std::max(room.top, std::ceil((spot.bottom() + gap * 0.6) / 8.0) * 8.0);
+		room.topFrom = first ? spot.x : std::min(room.topFrom, spot.x);
+		room.topTo = first ? spot.right() : std::max(room.topTo, spot.right());
+	}
+	return room;
 }
 
 } // namespace laycue

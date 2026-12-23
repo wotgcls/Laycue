@@ -3,8 +3,10 @@
 #pragma once
 
 #include "core/config.hpp"
+#include "core/geometry.hpp"
 
 #include <string>
+#include <vector>
 
 namespace laycue {
 
@@ -19,6 +21,13 @@ struct LayoutBuildResult {
 // `before` is the same layout as it was, when it is being changed: its parts that are no longer used leave the scene.
 // Anything the operator added to the scene stays.
 LayoutBuildResult buildLayoutScene(const Layout &layout, const Layout *before = nullptr);
+
+// Where each part of a layout is on the canvas now. With a background, a part shown whole is exactly its picture.
+std::vector<RectF> partBoxes(const Layout &layout);
+
+// Looks what is in the top of the layout's scene (a logo, a timer) and fills in the room it needs. No room when the
+// layout does not keep clear.
+void measureTopRoom(Layout &layout);
 
 // Fits every slot's source again (a camera's real size is only known once OBS has drawn it).
 bool fitLayout(const Layout &layout);

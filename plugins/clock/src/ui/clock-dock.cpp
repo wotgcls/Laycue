@@ -790,6 +790,8 @@ void ClockDock::poll()
 				status_ = statusOf(target_);
 			}
 		}
+		if (status_.found)
+			stepAside(target_);
 		if (status_.found != hadLayer && !building_) {
 			rebuild(); // show the controls (or the empty state) that fit
 			return;

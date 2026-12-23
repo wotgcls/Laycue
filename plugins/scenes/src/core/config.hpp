@@ -71,12 +71,17 @@ struct Layout {
 	Backdrop backdrop = Backdrop::Picture;
 	bool animated = false;       // the background moves slowly
 	std::string backdropPicture; // the operator's own picture; empty = none
-	int frameVersion = 0;        // the frame sizes it was drawn with (kFrameVersion)
-	std::string bibleLook;       // the Bible look the background was made from, to notice a change
-	std::string background;      // the picture in the scene (the operator's, or one Laycue drew); empty = none
-	std::string framePath;       // the frame picture Laycue drew for this layout
-	std::string metal;           // "gold" or "silver" (what was picked), for display
-	std::string backgroundUuid;  // the scene's image sources, so a rebuild finds them again
+	bool keepClear = true;       // room is left for words at the bottom and a logo at the top
+	double topRoom = 0;          // the room at the top now (canvas pixels), for what is there...
+	double topFrom = 0;          // ...and the stretch it takes, left to right
+	double topTo = 0;
+	std::string partsKey;       // where the parts were when the frames were drawn
+	int frameVersion = 0;       // the frame sizes it was drawn with (kFrameVersion)
+	std::string bibleLook;      // the Bible look the background was made from, to notice a change
+	std::string background;     // the picture in the scene (the operator's, or one Laycue drew); empty = none
+	std::string framePath;      // the frame picture Laycue drew for this layout
+	std::string metal;          // "gold" or "silver" (what was picked), for display
+	std::string backgroundUuid; // the scene's image sources, so a rebuild finds them again
 	std::string frameUuid;
 };
 

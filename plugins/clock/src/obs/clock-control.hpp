@@ -29,6 +29,8 @@ bool pauseClock(const std::string &sourceName);
 bool toggleClock(const std::string &sourceName);
 bool resetClock(const std::string &sourceName);
 bool adjustClock(const std::string &sourceName, int seconds);
+// Tells the clock where the logos and other small things in the scene on air are, so it doesn't cover them.
+void stepAside(const std::string &sourceName);
 ClockStatus statusOf(const std::string &sourceName);
 
 // Makes the source if it doesn't exist and puts it in the scene that is live now (on top). Returns its name, or ""

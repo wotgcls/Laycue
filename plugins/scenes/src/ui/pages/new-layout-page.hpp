@@ -72,6 +72,8 @@ private:
 	QWidget *backgroundRow_ = nullptr;
 	Switch *blurSwitch_ = nullptr;
 	QLabel *backgroundPicture_ = nullptr;
+	QWidget *clearRow_ = nullptr;
+	Switch *clearSwitch_ = nullptr;  // room for words and a logo
 	Segmented *movingSeg_ = nullptr; // still or animated
 	QLabel *backgroundLabel_ = nullptr;
 	QWidget *splitBox_ = nullptr;

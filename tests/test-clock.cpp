@@ -158,3 +158,22 @@ TEST_CASE("clock: a wait is described in plain words")
 	CHECK_EQ(describeWait(5 * 3600 + 20 * 60), std::string("5 h 20 min"));
 	CHECK_EQ(describeWait(-4), std::string("under 1 min"));
 }
+
+TEST_CASE("clock: it steps aside for a logo, and stays put when nothing is in the way")
+{
+	const Box logo{1670, 65, 160, 160};
+	const Box digits{1600, 64, 210, 120};
+	const Box moved = keepClear(digits, {logo}, 1920, 1080, 20);
+	CHECK_EQ(moved.y, 64.0); // beside it, on the same line
+	CHECK_EQ(moved.x, 1670.0 - 20 - 210);
+	const Box words{1230, 64, 580, 120}; // "Service is live" is wider
+	CHECK_EQ(keepClear(words, {logo}, 1920, 1080, 20).x, 1670.0 - 20 - 580);
+	const Box free{100, 64, 210, 120};
+	CHECK_EQ(keepClear(free, {logo}, 1920, 1080, 20).x, 100.0);
+	const Box wide{100, 64, 1700, 120}; // no room beside it: below
+	CHECK_EQ(keepClear(wide, {logo}, 1920, 1080, 20).y, 245.0);
+	const Box huge{0, 0, 1920, 1080}; // nowhere to go
+	CHECK_EQ(keepClear(huge, {logo}, 1920, 1080, 20).y, 0.0);
+	// Two logos next to each other: past both.
+	CHECK_EQ(keepClear(digits, {logo, {1480, 65, 160, 160}}, 1920, 1080, 20).x, 1480.0 - 20 - 210);
+}

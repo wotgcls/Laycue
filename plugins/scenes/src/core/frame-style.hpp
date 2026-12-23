@@ -32,7 +32,7 @@ struct MetalTones {
 MetalTones metalTones(Metal metal);
 
 // Goes up when the sizes below change, so frames drawn before are drawn again.
-constexpr int kFrameVersion = 2;
+constexpr int kFrameVersion = 3;
 
 // Frame sizes for a canvas, in canvas pixels: the space around and between slots, and the thickness of the
 // edge. The edge always fits inside half the space between two slots.

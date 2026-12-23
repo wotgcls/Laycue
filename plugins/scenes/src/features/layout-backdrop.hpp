@@ -19,6 +19,10 @@ QImage bibleBackdrop(int width, int height);
 // and bibleLook. Without a background it clears them. False if a picture could not be read or written.
 bool drawLayoutPictures(Layout &layout);
 
+// Puts the parts of a layout in place again. If something changed what there is room for (a logo was added, a source
+// has another shape), its frames move along.
+void arrangeLayout(App &app, const Layout &layout);
+
 // Redraws what is out of date: backgrounds made from a Bible look that changed since, and frames drawn at an older size.
 // Quick when nothing is.
 void refreshLayoutPictures(App &app);

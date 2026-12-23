@@ -64,6 +64,8 @@ struct Rendered {
 	QImage image; // premultiplied ARGB
 	int x = 0;    // where it goes on the canvas
 	int y = 0;
+	int pad = 0; // see-through edge around the design (its shadow)
+	bool fullScreen = false;
 };
 
 Rendered renderClock(const ClockFonts &fonts, const RenderRequest &request);

@@ -4,6 +4,7 @@
 #include "core/geometry.hpp"
 #include "core/layouts.hpp"
 #include "obs/moving-backdrop.hpp"
+#include "obs/overlay-items.hpp"
 #include "obs/scene-util.hpp"
 
 #include <obs-frontend-api.h>
@@ -126,6 +127,49 @@ void placeFullCanvas(obs_scene_t *scene, const std::string &uuid, const Canvas &
 
 } // namespace
 
+std::vector<RectF> partBoxes(const Layout &layout)
+{
+	const LayoutTemplate *shape = findTemplate(layout.templateId);
+	if (!shape)
+		return {};
+	const Canvas canvas = readCanvas();
+	const LayoutTemplate adjusted = withSplit(*shape, layout.split);
+	if (layout.backdrop != Backdrop::Bible && layout.backdropPicture.empty())
+		return slotRects(adjusted, canvas.w, canvas.h, 0);
+	std::vector<PartSize> sizes;
+	for (size_t i = 0; i < layout.sources.size(); ++i) {
+		PartSize size{canvas.w, canvas.h, layout.fit == FitMode::Whole && int(i) != layout.follow};
+		OBSSourceAutoRelease source = obs_get_source_by_uuid(layout.sources[i].uuid.c_str());
+		if (source)
+			sourceSize(source, canvas, size.w, size.h);
+		sizes.push_back(size);
+	}
+	const Room room = layout.keepClear ? Room{layout.topRoom, canvas.h * kWordsRoom, layout.topFrom, layout.topTo}
+					   : Room{};
+	return arrangeParts(adjusted, canvas.w, canvas.h, frameGap(canvas.w, canvas.h), room, sizes);
+}
+
+void measureTopRoom(Layout &layout)
+{
+	layout.topRoom = layout.topFrom = layout.topTo = 0;
+	if (!layout.keepClear)
+		return;
+	const Canvas canvas = readCanvas();
+	std::vector<RectF> spots;
+	for (const OverlayItem &item : readSceneItems(layout.sceneUuid)) {
+		// Words come and go, and have the room at the bottom.
+		if (!item.visible || isOwn(layout, item.sourceUuid) || item.typeId == "laycue_title" ||
+		    item.typeId == "laycue_scripture" || item.typeId == "laycue_lyrics")
+			continue;
+		const bool big = item.box.area() > canvas.w * canvas.h * 0.4; // a full overlay, mostly see-through
+		spots.push_back(big ? measureSpot(item.sceneUuid, item.itemId) : item.box);
+	}
+	const Room room = topRoomFor(spots, canvas.h, frameGap(canvas.w, canvas.h));
+	layout.topRoom = room.top;
+	layout.topFrom = room.topFrom;
+	layout.topTo = room.topTo;
+}
+
 bool fitLayout(const Layout &layout)
 {
 	OBSSourceAutoRelease sceneSource = openScene(layout);
@@ -137,9 +181,7 @@ bool fitLayout(const Layout &layout)
 	const std::vector<obs_sceneitem_t *> behind = extrasBehind(scene, layout);
 	const Canvas canvas = readCanvas();
 	const bool framed = !layout.background.empty();
-	const LayoutTemplate adjusted = withSplit(*shape, layout.split);
-	const std::vector<RectF> rects =
-		slotRects(adjusted, canvas.w, canvas.h, framed ? frameGap(canvas.w, canvas.h) : 0);
+	const std::vector<RectF> rects = partBoxes(layout);
 
 	// Slots are stacked in order, so a later slot (the small picture) sits above an earlier one. They go to the bottom,
 	// last one first: a logo, a song or a verse in this scene stays on top of them.
