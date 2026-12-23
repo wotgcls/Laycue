@@ -1,6 +1,7 @@
 #include "core/layouts.hpp"
 
 #include <algorithm>
+#include <string>
 
 namespace laycue {
 
@@ -8,6 +9,10 @@ const std::vector<LayoutTemplate> &layoutTemplates()
 {
 	static const std::vector<LayoutTemplate> all = {
 		{"full", "Laycue.Layout.Full", "Laycue.Layout.FullHint", {{0, 0, 1, 1, "Laycue.Slot.Main"}}},
+		{"speaker-and-slides",
+		 "Laycue.Layout.SpeakerSlides",
+		 "Laycue.Layout.SpeakerSlidesHint",
+		 {{0, 0, 1.0 / 3.0, 1, "Laycue.Slot.Speaker"}, {1.0 / 3.0, 0, 2.0 / 3.0, 1, "Laycue.Slot.Slides"}}},
 		{"side-by-side",
 		 "Laycue.Layout.SideBySide",
 		 "Laycue.Layout.SideBySideHint",
@@ -90,6 +95,14 @@ LayoutTemplate withSplit(const LayoutTemplate &layout, int split)
 		out.shapes[1].h = 1.0 - first;
 	}
 	return out;
+}
+
+bool canFollow(const LayoutTemplate &layout, int slot)
+{
+	if (slot < 0 || slot >= int(layout.shapes.size()))
+		return false;
+	const SlotShape &s = layout.shapes[size_t(slot)];
+	return s.h > 0 && s.w / s.h < 0.9 && std::string(s.nameKey) != "Laycue.Slot.Slides";
 }
 
 std::vector<RectF> slotRects(const LayoutTemplate &layout, double canvasWidth, double canvasHeight, double gap)

@@ -26,12 +26,30 @@
 #include <QPainterPath>
 
 #include <obs-module.h>
+#include <obs.hpp>
 
 #include <algorithm>
 
 namespace laycue::ui {
 
+namespace {
+// Stands for the Laycue Slides layer when there is none yet: it is made together with the layout.
+constexpr const char *kNewSlides = "new:laycue_slides";
+} // namespace
+
 using namespace page;
+
+namespace {
+
+bool isSlides(const std::string &uuid)
+{
+	if (uuid == kNewSlides)
+		return true;
+	OBSSourceAutoRelease source = obs_get_source_by_uuid(uuid.c_str());
+	return source && str(obs_source_get_unversioned_id(source)) == "laycue_slides";
+}
+
+} // namespace
 
 NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existing, QWidget *parent)
 	: PageFrame(lt("Laycue.Layouts.Title"), lt(existing ? "Laycue.Layout.EditTitle" : "Laycue.Layout.NewTitle"),
@@ -67,6 +85,11 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 			continue;
 		available_.push_back({scene.uuid, scene.name, lt("Laycue.Kind.Scene")});
 	}
+
+	const bool haveSlides =
+		std::any_of(available_.begin(), available_.end(), [](const Choice &c) { return isSlides(c.uuid); });
+	if (!haveSlides && obs_source_get_display_name("laycue_slides"))
+		available_.push_back({kNewSlides, "Laycue Slides", QString()});
 
 	// 1. The shape. Opened from a shape on the Layouts tab, it is already chosen: one line says which, with a way to change it.
 	if (!shapeChosen) {
@@ -123,6 +146,7 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 	connect(less, &QAbstractButton::clicked, this, [this]() {
 		split_ = std::max(kMinSplit, split_ - kSplitStep);
 		showSplit();
+		showFollow();
 	});
 	splitLayout->addWidget(less);
 	splitValue_ = innerLabel(splitBox_, QString(), 13, 700, color::cream);
@@ -134,9 +158,25 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 	connect(more, &QAbstractButton::clicked, this, [this]() {
 		split_ = std::min(kMaxSplit, split_ + kSplitStep);
 		showSplit();
+		showFollow();
 	});
 	splitLayout->addWidget(more);
 	body()->addWidget(splitBox_);
+
+	// Follow the speaker, in a part too narrow for the whole camera picture.
+	followBox_ = new QWidget(this);
+	auto *followLayout = new QVBoxLayout(followBox_);
+	followLayout->setContentsMargins(size::shadowMargin, 0, size::shadowMargin, 0);
+	followLayout->setSpacing(size::gapSmall);
+	followLayout->addWidget(innerLabel(followBox_, lt("Laycue.Layout.Follow"), 13, 600, color::cream));
+	followSeg_ = new Segmented(followBox_);
+	followSeg_->setAccessibleName(lt("Laycue.Layout.Follow"));
+	connect(followSeg_, &Segmented::changed, this, [this](int index) {
+		follow_ = index > 0 && index <= int(followParts_.size()) ? followParts_[size_t(index) - 1] : -1;
+	});
+	followLayout->addWidget(followSeg_);
+	followLayout->addWidget(innerLabel(followBox_, lt("Laycue.Layout.FollowHint"), 11, 400, color::textTertiary));
+	body()->addWidget(followBox_);
 
 	// 3. How it fits and what it's called.
 	auto *card = new Surface(1, this);
@@ -201,6 +241,7 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 		for (size_t i = 0; i < chosen_.size() && i < existing_.sources.size(); ++i)
 			chosen_[i] = {existing_.sources[i].uuid, existing_.sources[i].name, QString()};
 		fitSeg_->setCurrent(existing_.fit == FitMode::Whole ? 1 : 0);
+		follow_ = existing_.follow;
 		nameEdited_ = true;
 		settingName_ = true;
 		nameEdit_->setText(QString::fromStdString(existing_.name));
@@ -227,7 +268,12 @@ void NewLayoutPage::selectTemplate(int index)
 		shapeLabel_->setText(lt("Laycue.Layout.ShapeIs").arg(lt(all[index].nameKey)));
 	for (size_t i = 0; i < cards_.size(); ++i)
 		cards_[i]->setChecked(int(i) == index);
+	const bool speaker = std::string(all[index].id) == "speaker-and-slides";
+	if (!editing_)
+		follow_ = speaker ? 0 : -1;       // this shape is made for it; elsewhere it is asked for
 	chosen_.resize(all[index].shapes.size()); // keeps what was chosen for the slots that still exist
+	if (speaker && !editing_)
+		suggest();
 	if (!nameEdited_) {
 		settingName_ = true;
 		nameEdit_->setText(lt(all[index].nameKey));
@@ -235,7 +281,53 @@ void NewLayoutPage::selectTemplate(int index)
 	}
 	rebuildSlotRows();
 	showSplit();
+	showFollow();
 	updateCreate();
+}
+
+void NewLayoutPage::showFollow()
+{
+	const LayoutTemplate shape = withSplit(layoutTemplates()[template_], split_);
+	followParts_.clear();
+	QStringList names{lt("Laycue.Layout.FollowOff")};
+	for (int i = 0; i < int(shape.shapes.size()); ++i) {
+		if (!canFollow(shape, i))
+			continue;
+		followParts_.push_back(i);
+		names << lt(shape.shapes[size_t(i)].nameKey);
+	}
+	if (followParts_.size() == 1)
+		names[1] = lt("Laycue.Layout.FollowOn"); // only one part it can be: no need to name it
+	followBox_->setVisible(!followParts_.empty() && shape.shapes.size() == 2);
+	const auto at = std::find(followParts_.begin(), followParts_.end(), follow_);
+	if (at == followParts_.end())
+		follow_ = -1;
+	followSeg_->setItems(names);
+	followSeg_->setCurrent(follow_ < 0 ? 0 : int(at - followParts_.begin()) + 1);
+}
+
+bool NewLayoutPage::isCamera(const std::string &uuid) const
+{
+	OBSSourceAutoRelease source = obs_get_source_by_uuid(uuid.c_str());
+	const std::string id = str(source ? obs_source_get_unversioned_id(source) : nullptr);
+	for (const char *camera :
+	     {"dshow_input", "av_capture_input", "macos-avcapture", "v4l2_input", "decklink-input", "ndi_source"}) {
+		if (id == camera)
+			return true;
+	}
+	return false;
+}
+
+void NewLayoutPage::suggest()
+{
+	if (chosen_.size() < 2)
+		return;
+	for (const Choice &c : available_) {
+		if (chosen_[0].uuid.empty() && isCamera(c.uuid))
+			chosen_[0] = c;
+		if (chosen_[1].uuid.empty() && isSlides(c.uuid))
+			chosen_[1] = c;
+	}
 }
 
 void NewLayoutPage::showSplit()
@@ -375,8 +467,15 @@ void NewLayoutPage::create()
 	layout.split = hasSplit(shape) && split_ != defaultSplit(shape) ? split_ : 0;
 	layout.templateId = shape.id;
 	layout.fit = fitSeg_->current() == 0 ? FitMode::Fill : FitMode::Whole;
-	for (const Choice &c : chosen_)
+	layout.follow = canFollow(withSplit(shape, split_), follow_) ? follow_ : -1;
+	OBSSourceAutoRelease slides; // held until the layout's scene has it
+	for (Choice &c : chosen_) {
+		if (c.uuid == kNewSlides) {
+			slides = obs_source_create("laycue_slides", freeSourceName(c.name).c_str(), nullptr, nullptr);
+			c.uuid = str(slides ? obs_source_get_uuid(slides) : nullptr);
+		}
 		layout.sources.push_back({c.uuid, c.name});
+	}
 
 	if (!background_.empty()) {
 		// The background picture, and a frame picture Laycue draws around every slot in gold or silver.

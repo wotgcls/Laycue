@@ -143,6 +143,11 @@ void FrameGrabber::grab()
 		}
 	}
 
+	for (auto &entry : slots_) {
+		if (entry.second.waiting)
+			read(entry.first, entry.second);
+	}
+
 	for (const PictureTarget &target : due) {
 		if (target.width == 0 || target.height == 0)
 			continue;
@@ -198,11 +203,20 @@ bool FrameGrabber::render(Slot &slot, const PictureTarget &target)
 	gs_texrender_end(slot.texrender);
 
 	gs_stage_texture(slot.stage, gs_texrender_get_texture(slot.texrender));
+	slot.waiting = true;
+	return true;
+}
+
+// Reading a picture straight after drawing it would hold up OBS until the graphics card had finished. It is read on the
+// next pass instead, when it is long done.
+void FrameGrabber::read(const std::string &key, Slot &slot)
+{
+	slot.waiting = false;
 
 	uint8_t *data = nullptr;
 	uint32_t linesize = 0;
 	if (!gs_stagesurface_map(slot.stage, &data, &linesize) || !data)
-		return false;
+		return;
 
 	Picture picture;
 	picture.width = slot.width;
@@ -215,8 +229,7 @@ bool FrameGrabber::render(Slot &slot, const PictureTarget &target)
 
 	std::lock_guard<std::mutex> lock(mutex_);
 	picture.serial = nextSerial_++;
-	pictures_[target.key] = std::move(picture);
-	return true;
+	pictures_[key] = std::move(picture);
 }
 
 } // namespace laycue

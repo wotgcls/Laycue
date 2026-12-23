@@ -42,6 +42,9 @@ int defaultSplit(const LayoutTemplate &layout); // the template's own first-part
 // that can't be split, or split == 0, comes back unchanged.
 LayoutTemplate withSplit(const LayoutTemplate &layout, int split);
 
+// Whether this part is narrow enough to trim a camera's sides, so there is something to follow a speaker with.
+bool canFollow(const LayoutTemplate &layout, int slot);
+
 // Each slot's rectangle on a canvas. `gap` is the space left between slots and around the edge
 // (canvas pixels); slots never overlap unless the template says so (picture in picture).
 std::vector<RectF> slotRects(const LayoutTemplate &layout, double canvasWidth, double canvasHeight, double gap);

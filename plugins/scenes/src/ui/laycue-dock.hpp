@@ -33,6 +33,8 @@ class QVBoxLayout;
 
 namespace laycue {
 
+class AutoFollow;
+
 class App;
 struct Pushback;
 struct Layout;
@@ -42,6 +44,7 @@ namespace ui {
 class OverlaysTab;
 class PictureView;
 class Segmented;
+class Switch;
 class ViewTakeover;
 class StageButton;
 class ActionButton;
@@ -61,6 +64,7 @@ public:
 
 	// A Laycue hotkey was pressed (UI thread).
 	void runHotkey(HotkeyAction action);
+	void setFollow(AutoFollow *follow) { follow_ = follow; } // null before it goes away
 
 protected:
 	void resizeEvent(QResizeEvent *event) override;
@@ -152,6 +156,10 @@ private:
 	ui::StageButton *goLiveButton_ = nullptr;
 	ui::ActionButton *transitionButton_ = nullptr;
 
+	AutoFollow *follow_ = nullptr; // owned by the plugin
+	QWidget *followBar_ = nullptr;
+	ui::Switch *followSwitch_ = nullptr;
+
 	// The live pushback's "camera inside" controls
 	QWidget *insideBar_ = nullptr;
 	QVBoxLayout *insideLayout_ = nullptr;
@@ -167,12 +175,6 @@ private:
 	QLabel *emptyLabel_ = nullptr;
 	QWidget *pushbacksTab_ = nullptr;
 	QWidget *pushbacksHeaderHost_ = nullptr;
-	QLabel *lyLabel_ = nullptr;
-	QWidget *lyGridHost_ = nullptr;
-	QGridLayout *lyGrid_ = nullptr;
-	QLabel *pbLabel_ = nullptr;
-	QWidget *pbGridHost_ = nullptr;
-	QGridLayout *pbGrid_ = nullptr;
 	QWidget *pbEmpty_ = nullptr;
 	ui::OverlaysTab *overlaysTab_ = nullptr;
 	std::map<std::string, ui::ShotCard *> cards_;

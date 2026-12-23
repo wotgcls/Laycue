@@ -92,3 +92,17 @@ TEST_CASE("layouts: a two-part split can give the first part more or less room")
 	CHECK_NEAR(withSplit(*side, 0).shapes[0].w, 0.5, 1e-9);                       // 0 = the template's own
 	CHECK_NEAR(withSplit(*findTemplate("four-grid"), 70).shapes[0].w, 0.5, 1e-9); // can't be split: unchanged
 }
+
+TEST_CASE("layouts: a speaker can be followed only in a part narrower than the camera")
+{
+	using namespace laycue;
+	const auto *speaker = findTemplate("speaker-and-slides");
+	CHECK(speaker != nullptr);
+	CHECK(hasSplit(*speaker));
+	CHECK(canFollow(*speaker, 0));
+	CHECK(!canFollow(*speaker, 1)); // slides, never the speaker
+	CHECK(!canFollow(*findTemplate("full"), 0));
+	CHECK(canFollow(*findTemplate("side-by-side"), 1));
+	CHECK(!canFollow(*speaker, -1));
+	CHECK(!canFollow(*speaker, 9));
+}

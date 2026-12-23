@@ -17,6 +17,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
 #include "features/app.hpp"
+#include "features/auto-follow.hpp"
 #include "features/hotkeys.hpp"
 #include "obs/brand-transitions.hpp"
 #include "ui/laycue-dock.hpp"
@@ -49,6 +50,7 @@ QPointer<laycue::LaycueDock> g_dock;
 
 // The one top-level object. Created first, destroyed last, so the dock never outlives it.
 std::unique_ptr<laycue::App> g_app;
+std::unique_ptr<laycue::AutoFollow> g_follow;
 std::unique_ptr<laycue::Hotkeys> g_hotkeys; // destroyed first, before the app
 // The quiet "check when OBS starts" updater (Settings opt-in); reset in obs_module_unload.
 std::unique_ptr<laycue::update::Updater> g_autoUpdater;
@@ -58,6 +60,8 @@ void onFrontendEvent(enum obs_frontend_event event, void *)
 	try {
 		if (g_app)
 			g_app->handleFrontendEvent(event);
+		if (g_follow)
+			g_follow->handleFrontendEvent(event);
 		if (g_dock)
 			g_dock->handleFrontendEvent(event);
 	} catch (const std::exception &error) {
@@ -83,6 +87,8 @@ bool obs_module_load(void)
 			return true; // stay loaded; OBS keeps working without the dock
 		}
 		g_dock = dock;
+		g_follow = std::make_unique<laycue::AutoFollow>(*g_app);
+		dock->setFollow(g_follow.get());
 		laycue::ui::addToLaycueMenu(dock, QString::fromUtf8(obs_module_text("Laycue.MenuTitle")),
 					    QString::fromUtf8(obs_module_text("Laycue.MenuItem")));
 		g_hotkeys = std::make_unique<laycue::Hotkeys>(dock, [](laycue::HotkeyAction action) {
@@ -120,6 +126,9 @@ void obs_module_unload(void)
 	obs_frontend_remove_event_callback(onFrontendEvent, nullptr);
 	g_autoUpdater.reset();
 	g_hotkeys.reset();
+	if (g_dock)
+		g_dock->setFollow(nullptr);
+	g_follow.reset();
 	g_app.reset();
 	obs_log(LOG_INFO, "plugin unloaded");
 }

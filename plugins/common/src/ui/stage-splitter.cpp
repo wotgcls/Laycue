@@ -58,6 +58,8 @@ public:
 	{
 		setChildrenCollapsible(false);
 		setHandleWidth(12);
+		if (natural_)
+			natural_->installEventFilter(this);
 		connect(this, &QSplitter::splitterMoved, this, [this]() { userMoved_ = true; });
 	}
 
@@ -68,6 +70,20 @@ protected:
 	void resizeEvent(QResizeEvent *event) override
 	{
 		QSplitter::resizeEvent(event);
+		fit();
+	}
+
+	// Something in the top appeared or went: give it the room it now needs.
+	bool eventFilter(QObject *watched, QEvent *event) override
+	{
+		if (watched == natural_ && event->type() == QEvent::LayoutRequest)
+			fit();
+		return QSplitter::eventFilter(watched, event);
+	}
+
+private:
+	void fit()
+	{
 		// Until the bar is dragged by hand, the split follows the panel's size (a panel often starts small and
 		// is then given its real height); after that it is the operator's.
 		if (userMoved_ || height() < 80 || count() < 2)
@@ -78,7 +94,6 @@ protected:
 		setSizes({want, std::max(80, total - want)});
 	}
 
-private:
 	QWidget *natural_;
 	double maxShare_;
 	bool userMoved_ = false;

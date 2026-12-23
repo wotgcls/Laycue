@@ -2,6 +2,7 @@
 
 #include "core/config.hpp"
 #include "features/app.hpp"
+#include "features/auto-follow.hpp"
 #include "core/layouts.hpp"
 #include "obs/layout-scene.hpp"
 #include "obs/overlay-items.hpp"
@@ -321,6 +322,24 @@ QWidget *LaycueDock::buildHome()
 	insideBar_->hide();
 	stageLayout->addWidget(insideBar_);
 
+	// While a layout that follows the speaker is live: a switch to hold the frame still.
+	followBar_ = new QWidget(stage_);
+	auto *followRow = new QHBoxLayout(followBar_);
+	followRow->setContentsMargins(0, 0, 0, 0);
+	followRow->setSpacing(size::gapSmall);
+	followSwitch_ = new Switch(followBar_);
+	followSwitch_->setAccessibleName(text("Laycue.Follow.Switch"));
+	connect(followSwitch_, &QAbstractButton::toggled, this, [this](bool on) {
+		if (follow_ && follow_->paused() == on)
+			follow_->setPaused(!on);
+	});
+	followRow->addWidget(followSwitch_);
+	auto *followLabel = makeLabel(followBar_, uiFont(12, 600), color::cream, text("Laycue.Follow.Switch"));
+	followLabel->setWordWrap(true);
+	followRow->addWidget(followLabel, 1);
+	followBar_->hide();
+	stageLayout->addWidget(followBar_);
+
 	// Cut (instant) and Go Live (OBS transition)
 	auto *buttons = new QHBoxLayout();
 	buttons->setSpacing(size::gapSmall);
@@ -425,25 +444,6 @@ QWidget *LaycueDock::buildHome()
 	makeRow->addStretch(1);
 	layoutsLayout->addWidget(pushbacksHeaderHost_);
 
-	const auto gridHost = [&](QWidget **hostOut, QGridLayout **gridOut) {
-		*hostOut = new QWidget(pushbacksTab_);
-		*gridOut = new QGridLayout(*hostOut);
-		(*gridOut)->setContentsMargins(0, 2, 0, 2);
-		(*gridOut)->setHorizontalSpacing(size::gapSmall + 2);
-		(*gridOut)->setVerticalSpacing(size::gapSmall + 2);
-		(*gridOut)->setAlignment(Qt::AlignTop);
-	};
-	lyLabel_ = makeLabel(pushbacksTab_, uiFont(11, 700), color::textTertiary,
-			     text("Laycue.Layouts.SectionLayouts").toUpper());
-	layoutsLayout->addWidget(lyLabel_);
-	gridHost(&lyGridHost_, &lyGrid_);
-	layoutsLayout->addWidget(lyGridHost_);
-	pbLabel_ = makeLabel(pushbacksTab_, uiFont(11, 700), color::textTertiary,
-			     text("Laycue.Layouts.SectionPushbacks").toUpper());
-	layoutsLayout->addWidget(pbLabel_);
-	gridHost(&pbGridHost_, &pbGrid_);
-	layoutsLayout->addWidget(pbGridHost_);
-
 	// Nothing made yet: two clear choices.
 	pbEmpty_ = new QWidget(pushbacksTab_);
 	auto *emptyLayout = new QVBoxLayout(pbEmpty_);
@@ -489,7 +489,7 @@ QWidget *LaycueDock::buildHome()
 	tabSurfaceLayout->addWidget(tabScroll_);
 	tabSurface->setPadding(12, 12, 8, 8);
 	// The stage on top, the shots below; drag the bar between them to give either more room.
-	root->addWidget(ui::stageSplitter(stage_, tabSurface, home), 1);
+	root->addWidget(ui::stageSplitter(stage_, tabSurface, home, false, 0.62), 1);
 
 	return home;
 }
@@ -694,7 +694,7 @@ void LaycueDock::refreshNow()
 			repairLayouts();
 		}
 
-		// Every scene, the ones for the Shots tab (not Laycue's pushback scenes), and the pushbacks.
+		// Every scene, the operator's own, and what Laycue made. All of them show on the Shots tab.
 		std::vector<Shot> scenes;
 		std::vector<Shot> shots;
 		std::vector<Shot> pushbackShots;
@@ -816,7 +816,7 @@ void LaycueDock::rebuildCards()
 		cards_[shot.uuid] = card;
 	}
 	for (const Layout &layout : app_.config().layouts) {
-		auto *card = new ui::ShotCard(lyGridHost_);
+		auto *card = new ui::ShotCard(shotsGridHost_);
 		card->setName(fromStd(layout.name));
 		const LayoutTemplate *shape = findTemplate(layout.templateId);
 		card->setToolTip(
@@ -830,7 +830,7 @@ void LaycueDock::rebuildCards()
 		cards_[layout.sceneUuid] = card;
 	}
 	for (const Pushback &pushback : app_.config().pushbacks) {
-		auto *card = new ui::ShotCard(pbGridHost_);
+		auto *card = new ui::ShotCard(shotsGridHost_);
 		card->setName(fromStd(pushback.name));
 		QStringList feedNames;
 		for (const Feed &feed : pushback.feeds)
@@ -845,8 +845,8 @@ void LaycueDock::rebuildCards()
 			[this, id, card](const QPoint &pos) { pushbackMenu(id, card->mapToGlobal(pos)); });
 		cards_[pushback.sceneUuid] = card;
 	}
-	emptyLabel_->setVisible(shots_.empty());
-	shotsGridHost_->setVisible(!shots_.empty());
+	emptyLabel_->setVisible(cards_.empty());
+	shotsGridHost_->setVisible(!cards_.empty());
 	updateLayoutsTab();
 	layoutCards();
 }
@@ -856,9 +856,10 @@ void LaycueDock::layoutCards()
 	if (!shotsGrid_)
 		return;
 	const int available = tabScroll_->viewport()->width() - 4;
-	layoutGrid(shotsGrid_, shots_, available);
-	layoutGrid(lyGrid_, layoutShots_, available);
-	layoutGrid(pbGrid_, pushbackShots_, available);
+	std::vector<Shot> all = shots_;
+	all.insert(all.end(), layoutShots_.begin(), layoutShots_.end());
+	all.insert(all.end(), pushbackShots_.begin(), pushbackShots_.end());
+	layoutGrid(shotsGrid_, all, available);
 }
 
 void LaycueDock::layoutGrid(QGridLayout *grid, const std::vector<Shot> &shots, int available)
@@ -913,6 +914,10 @@ void LaycueDock::updateStateUi()
 		setLabelColor(nextName_, color::textSecondary);
 		nextHint_->setText(text("Laycue.NextEmptyHint"));
 	}
+	const Layout *liveLayout = layoutForScene(cue_.live);
+	followBar_->setVisible(follow_ && liveLayout && liveLayout->follow >= 0);
+	followSwitch_->setOn(follow_ && !follow_->paused());
+
 	cutButton_->setEnabled(cued);
 	goLiveButton_->setEnabled(cued);
 	updateTransitionLabel();
@@ -1209,16 +1214,11 @@ void LaycueDock::updateLayoutsTab()
 	const Config &config = app_.config();
 	const bool locked = config.settings.locked;
 	lockPill_->setVisible(locked);
-	const bool anyLayouts = !config.layouts.empty();
 	const bool anyPushbacks = !config.pushbacks.empty();
 	shapesHost_->setVisible(!locked);
 	pbEmpty_->setVisible(!anyPushbacks && !locked);
 	emptyAddButton_->setVisible(!locked);
 	pushbacksHeaderHost_->setVisible(anyPushbacks && !locked);
-	lyLabel_->setVisible(anyLayouts);
-	lyGridHost_->setVisible(anyLayouts);
-	pbLabel_->setVisible(anyPushbacks);
-	pbGridHost_->setVisible(anyPushbacks);
 }
 
 void LaycueDock::updateGuide()
@@ -1316,7 +1316,9 @@ void LaycueDock::openAddPushback()
 		closePage();
 		showTab(Tab::Pushbacks);
 	});
-	connect(page, &ui::AddPushbackPage::created, this, [this](const std::string &) { scheduleRefresh(); });
+	connect(page, &ui::AddPushbackPage::created, this, [this](const std::string &) {
+		QTimer::singleShot(0, this, [this]() { showTab(Tab::Shots); }); // where it can be tapped
+	});
 	openPage(page);
 }
 
@@ -1329,6 +1331,7 @@ void LaycueDock::openNewLayout(int shape, const Layout *existing)
 	});
 	connect(page, &ui::NewLayoutPage::created, this, [this](const std::string &, const QString &name) {
 		showToast(text("Laycue.Layouts.Made").arg(name));
+		QTimer::singleShot(0, this, [this]() { showTab(Tab::Shots); }); // where it can be tapped
 		scheduleRefresh();
 	});
 	openPage(page);
@@ -1651,6 +1654,13 @@ void LaycueDock::runHotkey(HotkeyAction action)
 		updatePictureTargets();
 		updateStateUi();
 		break;
+	case HotkeyAction::Follow:
+		if (follow_) {
+			follow_->setPaused(!follow_->paused());
+			showToast(text(follow_->paused() ? "Laycue.Follow.Paused" : "Laycue.Follow.On"));
+			updateStateUi();
+		}
+		break;
 	}
 }
 
@@ -1754,6 +1764,8 @@ std::string LaycueDock::nameOf(const std::string &uuid) const
 {
 	if (const Pushback *pushback = pushbackForScene(uuid))
 		return pushback->name;
+	if (const Layout *layout = layoutForScene(uuid))
+		return layout->name;
 	for (const Shot &shot : scenes_) {
 		if (shot.uuid == uuid)
 			return shot.name;

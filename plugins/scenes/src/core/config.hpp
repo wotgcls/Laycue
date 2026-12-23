@@ -61,7 +61,8 @@ struct Layout {
 	std::string sceneName;
 	FitMode fit = FitMode::Fill;
 	std::vector<SlotSource> sources; // one per slot of the template, in order; uuid empty = empty slot
-	int split = 0; // first part's share in percent for a two-part split; 0 = the template's own proportion
+	int split = 0;   // first part's share in percent for a two-part split; 0 = the template's own proportion
+	int follow = -1; // the part whose camera keeps the speaker in the middle; -1 = none
 	// An optional background picture. With one, each slot gets a gold or silver frame picked to suit it.
 	std::string background;     // path of the picture; empty = none
 	std::string framePath;      // the frame picture Laycue drew for this layout

@@ -27,6 +27,7 @@ Hotkeys::Hotkeys(QObject *context, std::function<void(HotkeyAction)> handler)
 		{HotkeyAction::NextCamera, "Laycue.NextCamera", "Laycue.Hotkey.NextCamera"},
 		{HotkeyAction::PreviousCamera, "Laycue.PreviousCamera", "Laycue.Hotkey.PreviousCamera"},
 		{HotkeyAction::ClearUpNext, "Laycue.ClearUpNext", "Laycue.Hotkey.ClearUpNext"},
+		{HotkeyAction::Follow, "Laycue.Follow", "Laycue.Hotkey.Follow"},
 	};
 	for (const Definition &definition : definitions) {
 		auto *entry = new Entry();

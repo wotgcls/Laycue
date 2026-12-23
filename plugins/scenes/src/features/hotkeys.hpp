@@ -12,7 +12,7 @@
 
 namespace laycue {
 
-enum class HotkeyAction { GoLive, Cut, Unpin, NextCamera, PreviousCamera, ClearUpNext };
+enum class HotkeyAction { GoLive, Cut, Unpin, NextCamera, PreviousCamera, ClearUpNext, Follow };
 
 class Hotkeys {
 public:

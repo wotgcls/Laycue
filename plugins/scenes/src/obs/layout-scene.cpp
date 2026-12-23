@@ -10,6 +10,7 @@
 #include <plugin-support.h>
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace laycue {
 
@@ -118,8 +119,19 @@ bool fitLayout(const Layout &layout)
 			continue;
 		double w = 0, h = 0;
 		sourceSize(source, canvas, w, h);
-		const Placement placement = layout.fit == FitMode::Whole ? fitInsideWindow(w, h, rects[i])
-									 : fillWindow(w, h, rects[i]);
+		// A followed camera always fills its part, and keeps the frame it has moved to.
+		const bool follows = int(i) == layout.follow;
+		Placement placement = layout.fit == FitMode::Whole && !follows ? fitInsideWindow(w, h, rects[i])
+									       : fillWindow(w, h, rects[i]);
+		if (follows) {
+			obs_sceneitem_crop now;
+			obs_sceneitem_get_crop(item, &now);
+			const int total = placement.crop.left + placement.crop.right;
+			if (now.left + now.right > 0 && std::abs(now.left + now.right - total) <= 2) {
+				placement.crop.left = std::min(now.left, total);
+				placement.crop.right = total - placement.crop.left;
+			}
+		}
 		placeItem(item, placement.box, placement.crop);
 		obs_sceneitem_set_visible(item, true);
 		obs_sceneitem_set_order(item, OBS_ORDER_MOVE_TOP);

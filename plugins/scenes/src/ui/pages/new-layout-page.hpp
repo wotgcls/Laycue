@@ -49,6 +49,7 @@ private:
 	void updateCreate();
 	void moveSlot(int from, int to);
 	void showSplit();
+	void showFollow();
 	void chooseBackground();
 	void showBackground();
 	void create();
@@ -57,6 +58,10 @@ private:
 	int template_ = 1; // side by side is the most common first choice
 	std::vector<TemplateCard *> cards_;
 	QWidget *slotsHost_ = nullptr;
+	QWidget *followBox_ = nullptr;
+	Segmented *followSeg_ = nullptr;
+	std::vector<int> followParts_; // the part each choice after "Off" stands for
+	int follow_ = -1;
 	Segmented *fitSeg_ = nullptr;
 	QLineEdit *nameEdit_ = nullptr;
 	QLabel *shapeLabel_ = nullptr;
@@ -75,6 +80,9 @@ private:
 	bool silver_ = false;    // the metal picked for it
 	bool nameEdited_ = false;
 	bool settingName_ = false;
+	bool isCamera(const std::string &uuid) const;
+	void suggest(); // a speaker layout starts with a camera and the slides already in place
+
 	std::vector<Choice> available_;
 	std::vector<Choice> chosen_; // one per slot of the selected template (uuid empty = nothing yet)
 };

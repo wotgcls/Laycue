@@ -39,6 +39,7 @@ add_executable(
   test-slides.cpp
   test-packs.cpp
   test-present.cpp
+  test-track.cpp
   "${LAYCUE_SRC}/core/cue-state.cpp"
   "${LAYCUE_SRC}/core/watchdog.cpp"
   "${LAYCUE_SRC}/core/detect.cpp"
@@ -48,6 +49,7 @@ add_executable(
   "${LAYCUE_SRC}/core/config.cpp"
   "${LAYCUE_SRC}/core/frame-style.cpp"
   "${LAYCUE_SRC}/core/layouts.cpp"
+  "${LAYCUE_SRC}/core/subject-track.cpp"
   "${COMMON_SRC}/core/update-info.cpp"
   "${COMMON_SRC}/core/xml-lite.cpp"
   "${COMMON_SRC}/slides/slide-style.cpp"

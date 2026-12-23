@@ -10,11 +10,15 @@ laycue_add_plugin(
     src/core/frame-style.cpp
     src/core/frame-style.hpp
     src/core/layouts.cpp
+    src/core/subject-track.cpp
+    src/core/subject-track.hpp
     src/core/exclusivity.cpp
     src/core/config.cpp
     src/core/scene-model.cpp
     src/core/source-kinds.cpp
     src/features/app.cpp
+    src/features/auto-follow.cpp
+    src/features/auto-follow.hpp
     src/features/layout-frame.cpp
     src/features/layout-frame.hpp
     src/features/hotkeys.cpp
@@ -34,6 +38,8 @@ laycue_add_plugin(
     src/obs/source-facts.hpp
     src/obs/pushback-scene.cpp
     src/obs/layout-scene.cpp
+    src/obs/subject-camera.cpp
+    src/obs/subject-camera.hpp
     src/obs/scene-util.cpp
     src/obs/brand-transitions.cpp
     src/obs/brand-transitions.hpp
@@ -59,3 +65,13 @@ laycue_add_plugin(
     src/ui/window-preview.cpp
     src/ui/window-preview.hpp
 )
+
+# The face finder that is part of Windows. Its headers need C++20, so it is a small library of its own.
+add_library(laycue-face STATIC src/obs/face-finder.cpp src/obs/face-finder.hpp)
+target_include_directories(laycue-face PRIVATE src)
+set_target_properties(laycue-face PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(WIN32)
+  target_compile_features(laycue-face PRIVATE cxx_std_20)
+  target_link_libraries(laycue-face PUBLIC windowsapp)
+endif()
+target_link_libraries(laycue-scenes PRIVATE laycue-face)

@@ -64,6 +64,7 @@ private:
 		gs_stage_surface *stage = nullptr;
 		uint32_t width = 0;
 		uint32_t height = 0;
+		bool waiting = false; // drawn, and not read yet
 	};
 
 	static void grabTask(void *param);
@@ -72,6 +73,7 @@ private:
 	void destroySlots();                                  // graphics thread
 	static void freeSlot(Slot &slot);                     // graphics thread
 	bool render(Slot &slot, const PictureTarget &target); // graphics thread
+	void read(const std::string &key, Slot &slot);        // graphics thread
 
 	mutable std::mutex mutex_;
 	std::vector<PictureTarget> targets_;
