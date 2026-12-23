@@ -162,6 +162,8 @@ OBSData configToData(const Config &config)
 			obs_data_set_string(item, "fit", l.fit == FitMode::Whole ? "whole" : "fill");
 			obs_data_set_int(item, "split", l.split);
 			obs_data_set_int(item, "follow", l.follow + 1); // 0, as in older files, is none
+			obs_data_set_int(item, "words", l.words + 1);   // 0, as in older files, is a lower third
+			obs_data_set_string(item, "wordsUuid", l.wordsUuid.c_str());
 			obs_data_set_string(item, "background", l.background.c_str());
 			obs_data_set_int(item, "backdrop", int(l.backdrop));
 			obs_data_set_string(item, "backdropPicture", l.backdropPicture.c_str());
@@ -314,6 +316,8 @@ Config configFromData(obs_data_t *data)
 			l.fit = getString(item, "fit") == "whole" ? FitMode::Whole : FitMode::Fill;
 			l.split = int(obs_data_get_int(item, "split"));
 			l.follow = int(obs_data_get_int(item, "follow")) - 1;
+			l.words = int(obs_data_get_int(item, "words")) - 1;
+			l.wordsUuid = getString(item, "wordsUuid");
 			l.background = getString(item, "background");
 			const int backdrop = int(obs_data_get_int(item, "backdrop"));
 			l.backdrop = backdrop >= 0 && backdrop <= int(Backdrop::Bible) ? Backdrop(backdrop)

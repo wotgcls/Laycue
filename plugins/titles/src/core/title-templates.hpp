@@ -139,6 +139,8 @@ const char *categoryKey(Category category);
 
 // All templates in gallery order.
 const std::vector<TitleTemplate> &builtInTemplates();
+// The id a template has now: some were replaced by a better one. Others come back as they are.
+std::string currentTemplateId(const std::string &id);
 const TitleTemplate *findTemplate(const std::string &id);
 
 // A custom template is a built-in one with some things changed. Only what the operator changed is

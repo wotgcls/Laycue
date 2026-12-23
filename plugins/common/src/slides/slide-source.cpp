@@ -48,6 +48,9 @@ struct SlideSource {
 	gs_texture_t *texture = nullptr;
 	uint32_t textureW = 0, textureH = 0;
 	uint32_t canvasW = 1920, canvasH = 1080;
+	uint32_t partW = 0, partH = 0; // the words of a split screen: the size of their part
+	bool idle = false;
+	QImage idleBase; // the background alone, when `idle`
 	// What moves while the words are up, each its own picture and texture, redrawn 30 times a second: the
 	// moving colours under the slide, the looping picture beside the words, and the sweeping light on the line.
 	PictureLayer backdrop;
@@ -95,6 +98,17 @@ void canvasSize(uint32_t &w, uint32_t &h)
 	}
 }
 
+// What this source draws on: the canvas, or its part of a split screen.
+void sizeOf(const SlideSource &s, uint32_t &w, uint32_t &h)
+{
+	if (s.partW > 0 && s.partH > 0) {
+		w = s.partW;
+		h = s.partH;
+	} else {
+		canvasSize(w, h);
+	}
+}
+
 void update(void *data, obs_data_t *d)
 {
 	auto *s = static_cast<SlideSource *>(data);
@@ -106,6 +120,11 @@ void update(void *data, obs_data_t *d)
 		c.style = readStyle(d);
 		s->wanted = c;
 		s->shown = obs_data_get_bool(d, key::shown);
+		s->partW = uint32_t(std::clamp<long long>(obs_data_get_int(d, key::partWidth), 0, 8192));
+		s->partH = uint32_t(std::clamp<long long>(obs_data_get_int(d, key::partHeight), 0, 8192));
+		const bool idle = obs_data_get_bool(d, key::idle);
+		s->rerender = s->rerender || idle != s->idle;
+		s->idle = idle;
 	} catch (...) {
 		obs_log(LOG_ERROR, "Slide source: could not apply settings");
 	}
@@ -115,8 +134,8 @@ void *create(obs_data_t *settings, obs_source_t *source)
 {
 	auto *s = new SlideSource();
 	s->source = source;
-	canvasSize(s->canvasW, s->canvasH);
 	update(s, settings);
+	sizeOf(*s, s->canvasW, s->canvasH);
 	s->showing = s->wanted;
 	s->opacity = s->shown ? 1.0 : 0.0; // a saved slide comes back as it was, without a fade
 	return s;
@@ -166,7 +185,7 @@ void tick(void *data, float seconds)
 	try {
 		std::lock_guard<std::mutex> lock(s->mutex);
 		uint32_t w = s->canvasW, h = s->canvasH;
-		canvasSize(w, h);
+		sizeOf(*s, w, h);
 		if (w != s->canvasW || h != s->canvasH) {
 			s->canvasW = w;
 			s->canvasH = h;
@@ -206,7 +225,13 @@ void tick(void *data, float seconds)
 			r.picture = s->backgroundImage;
 			r.canvasWidth = int(s->canvasW);
 			r.canvasHeight = int(s->canvasH);
+			r.part = s->partW > 0;
 			s->base = renderSlide(r);
+			s->idleBase = QImage();
+			if (s->idle) {
+				r.backgroundOnly = true;
+				s->idleBase = renderSlide(r);
+			}
 			s->living.prepare(s->base, lifeOf(s->showing.style), QColor::fromRgb(s->showing.style.accent),
 					  QColor::fromRgb(s->showing.style.text));
 			s->rerender = false;
@@ -218,8 +243,9 @@ void tick(void *data, float seconds)
 			} else {
 				QImage faded(s->base.size(), QImage::Format_ARGB32_Premultiplied);
 				faded.fill(Qt::transparent);
-				if (s->opacity > 0.0) {
+				if (s->opacity > 0.0 || !s->idleBase.isNull()) {
 					QPainter p(&faded);
+					p.drawImage(0, 0, s->idleBase);
 					p.setOpacity(s->opacity);
 					p.drawImage(0, 0, s->base);
 				}
@@ -279,7 +305,7 @@ void render(void *data, gs_effect_t *effect)
 	auto *s = static_cast<SlideSource *>(data);
 	try {
 		std::lock_guard<std::mutex> lock(s->mutex);
-		if (s->frame.isNull() || !effect || s->frameOpacity <= 0.0)
+		if (s->frame.isNull() || !effect || (s->frameOpacity <= 0.0 && s->idleBase.isNull()))
 			return;
 		gs_eparam_t *image = gs_effect_get_param_by_name(effect, "image");
 		s->backdrop.draw(image); // the moving colours go under the words
@@ -363,6 +389,12 @@ void registerSlideSource(const char *id, const char *nameKey)
 	info.video_render = render;
 	info.icon_type = OBS_ICON_TYPE_TEXT;
 	obs_register_source(&info);
+}
+
+void registerWordsSource(const char *nameKey)
+{
+	if (!obs_source_get_display_name(kWordsId)) // the other plugin may have done it
+		registerSlideSource(kWordsId, nameKey);
 }
 
 void registerSourceReveal(const char *id, const std::function<void()> &bringForward)

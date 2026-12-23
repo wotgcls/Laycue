@@ -76,6 +76,10 @@ int shiftTimeOfDay(int secondOfDay, int deltaSeconds);
 // A wait in a few plain words: "under 1 min", "42 min", "1 h 05 min", "5 h".
 std::string describeWait(double seconds);
 
+// "Service is live" stays for a while and then fades away: how visible it is, `seconds` after the time was up.
+constexpr double kMessageSeconds = 15.0;
+double messageOpacity(double seconds);
+
 struct Box {
 	double x = 0;
 	double y = 0;

@@ -72,4 +72,17 @@ bool isAnimated(const SlideStyle &style)
 	       style.line == int(AccentLine::Sweep) || lifeOf(style) != motion::Life::Off;
 }
 
+SlideStyle partStyle(const SlideStyle &style)
+{
+	SlideStyle s = style;
+	s.layout = int(Layout::FullScreen);
+	if (s.fill == int(Fill::None) || s.fill == int(Fill::SeeThrough) || s.fill == int(Fill::Moving))
+		s.fill = int(Fill::Gradient);
+	s.decor = int(Decor::None);
+	s.align = int(Align::Centre);
+	s.sizePercent = std::min(kMaxSize, s.sizePercent * 5 / 4); // a part is smaller than the screen
+	sanitize(s);
+	return s;
+}
+
 } // namespace laycue::slides

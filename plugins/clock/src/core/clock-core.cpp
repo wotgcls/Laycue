@@ -266,6 +266,11 @@ std::string describeWait(double seconds)
 	return buffer;
 }
 
+double messageOpacity(double seconds)
+{
+	return std::clamp(1.0 - (seconds - kMessageSeconds) / 0.6, 0.0, 1.0);
+}
+
 Box keepClear(const Box &box, const std::vector<Box> &others, double canvasWidth, double canvasHeight, double gap)
 {
 	const auto clear = [&](const Box &b, double room) {

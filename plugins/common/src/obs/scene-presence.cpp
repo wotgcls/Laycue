@@ -79,6 +79,24 @@ OBSSourceAutoRelease onAirCopy()
 	return shown;
 }
 
+bool wordsHaveAPart(obs_source_t *scene, const std::string &sourceName)
+{
+	OBSSourceAutoRelease source = obs_get_source_by_name(sourceName.c_str());
+	const char *id = source ? obs_source_get_unversioned_id(source) : nullptr;
+	if (!scene || !id || (std::string(id) != "laycue_scripture" && std::string(id) != "laycue_lyrics"))
+		return false;
+	bool found = false;
+	obs_source_enum_active_tree(
+		scene,
+		[](obs_source_t *, obs_source_t *child, void *param) {
+			const char *kind = obs_source_get_unversioned_id(child);
+			if (kind && std::string(kind) == "laycue_words")
+				*static_cast<bool *>(param) = true;
+		},
+		&found);
+	return found;
+}
+
 ScenePresence presenceOf(const std::string &sourceName)
 {
 	ScenePresence result;
@@ -105,8 +123,9 @@ ScenePresence presenceOf(const std::string &sourceName)
 		OBSSourceAutoRelease source = obs_get_source_by_name(sourceName.c_str());
 		OBSSourceAutoRelease copy = onAirCopy();
 		obs_source_t *onAir = copy ? copy.Get() : program.Get();
-		result.inProgramScene = holds(onAir, source, false);
-		result.shownInProgram = holds(onAir, source, true);
+		const bool inPart = wordsHaveAPart(onAir, sourceName);
+		result.inProgramScene = inPart || holds(onAir, source, false);
+		result.shownInProgram = inPart || holds(onAir, source, true);
 	} catch (...) {
 	}
 	return result;
@@ -115,7 +134,16 @@ ScenePresence presenceOf(const std::string &sourceName)
 void bringToLiveScene(const std::string &sourceName, bool unlessInPreview)
 {
 	OBSSourceAutoRelease source = obs_get_source_by_name(sourceName.c_str());
-	if (!source || presenceOf(sourceName).shownInProgram)
+	if (!source)
+		return;
+	bool inPart = false;
+	eachLive([&](obs_scene_t *, obs_source_t *sceneSource) {
+		if (!wordsHaveAPart(sceneSource, sourceName))
+			return;
+		inPart = true;
+		setEye(sceneSource, sourceName, false); // not a second time, over the split screen
+	});
+	if (inPart || presenceOf(sourceName).shownInProgram)
 		return;
 	if (unlessInPreview && obs_frontend_preview_program_mode_active()) {
 		OBSSourceAutoRelease live = obs_frontend_get_current_scene();

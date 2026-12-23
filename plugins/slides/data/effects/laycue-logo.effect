@@ -1,0 +1,65 @@
+// A light that passes over a logo, or a logo that turns. All lengths are in picture widths.
+// The numbers come from common/src/motion/logo-motion.hpp.
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float aspect;        // height / width
+uniform float centre;        // the middle of the light at half height
+uniform float halfWidth;     // 0: no light
+uniform float slant;
+uniform float cosine;
+uniform float sine;
+uniform float distanceToEye;
+uniform float shadeEdgeOn;
+uniform float2 pixels;       // the size of the logo
+
+sampler_state textureSampler {
+	Filter    = Linear;
+	AddressU  = Border;
+	AddressV  = Border;
+	BorderColor = 00000000;
+};
+
+struct VertInOut {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertInOut VSDefault(VertInOut vert_in)
+{
+	VertInOut vert_out;
+	vert_out.pos = mul(float4(vert_in.pos.xyz, 1.0), ViewProj);
+	vert_out.uv  = vert_in.uv;
+	return vert_out;
+}
+
+float4 PSDraw(VertInOut vert_in) : TARGET
+{
+	// Which point of the logo is seen here. The nearest edge keeps its height, so nothing is cut off.
+	float nearest = (distanceToEye - 0.5 * abs(sine)) / distanceToEye;
+	float x = (vert_in.uv.x - 0.5) / nearest;
+	float y = (vert_in.uv.y - 0.5) / nearest;
+	float u = x * distanceToEye / max(cosine * distanceToEye + x * sine, 0.001);
+	float v = y * (distanceToEye - u * sine) / distanceToEye;
+	float4 colour = image.Sample(textureSampler, float2(u + 0.5, v + 0.5));
+	colour.rgb *= 1.0 - shadeEdgeOn * (1.0 - cosine);
+
+	float d = (vert_in.uv.x + slant * (vert_in.uv.y - 0.5) * aspect - centre) / max(halfWidth, 0.0001);
+	float on = step(0.00001, halfWidth);
+	float k = saturate(1.0 - abs(d));
+	float light = 0.8 * k * k * on;
+	float shade = 0.2 * saturate(1.0 - abs(abs(d) - 0.8) / 0.7) * on;
+	colour.rgb = colour.rgb * (1.0 - shade) * (1.0 - light) + light * colour.a;
+	// Soft edges while it turns.
+	float2 inside = (float2(0.5, 0.5) - abs(float2(u, v))) * pixels * float2(cosine, 1.0) / 2.0;
+	float turning = step(0.0001, abs(sine));
+	return colour * lerp(1.0, saturate(inside.x) * saturate(inside.y), turning);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(vert_in);
+		pixel_shader  = PSDraw(vert_in);
+	}
+}

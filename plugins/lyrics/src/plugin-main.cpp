@@ -45,6 +45,7 @@ std::unique_ptr<laycue::HotkeySet> g_hotkeys;
 bool obs_module_load(void)
 {
 	laycue::slides::registerSlideSource("laycue_lyrics", "Laycue.Lyrics.SourceName");
+	laycue::slides::registerWordsSource("Laycue.Words.SourceName");
 	obs_log(LOG_INFO, "Laycue Lyrics %s loaded", PLUGIN_VERSION);
 	try {
 		auto *mainWindow = static_cast<QMainWindow *>(obs_frontend_get_main_window());

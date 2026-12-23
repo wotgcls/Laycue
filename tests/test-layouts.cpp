@@ -175,3 +175,14 @@ TEST_CASE("layouts: a speaker who is not under the logo keeps the full height")
 	r = arrangeParts(shape, 1920, 1080, 39, room, sizes);
 	CHECK_NEAR(r[0].y, r[1].y, 0.01);
 }
+
+TEST_CASE("layouts: verses go beside the speaker, not over them")
+{
+	using namespace laycue;
+	CHECK_EQ(partForWords(*findTemplate("speaker-and-slides"), 0), 1);
+	CHECK_EQ(partForWords(*findTemplate("side-by-side"), 1), 0);
+	CHECK_EQ(partForWords(*findTemplate("side-by-side"), -1), 1);
+	CHECK_EQ(partForWords(*findTemplate("full"), -1), -1);
+	CHECK_EQ(partForWords(*findTemplate("picture-in-picture"), -1), -1);
+	CHECK_EQ(partForWords(*findTemplate("four-grid"), -1), -1);
+}

@@ -1,5 +1,6 @@
 #include "slides/slide-control.hpp"
 
+#include "obs/scene-presence.hpp"
 #include "slides/slide-source.hpp"
 #include "slides/slide-style-io.hpp"
 
@@ -13,6 +14,23 @@ namespace {
 std::string str(const char *s)
 {
 	return s ? std::string(s) : std::string();
+}
+
+// Every words source of a split screen gets the settings too.
+template<typename Fn> void eachPart(Fn fn)
+{
+	for (const std::string &name : sourcesOf(kWordsId)) {
+		OBSSourceAutoRelease part = obs_get_source_by_name(name.c_str());
+		if (part)
+			fn(part.Get());
+	}
+}
+
+// Whether the words in this part came from `source`.
+bool cameFrom(obs_source_t *part, obs_source_t *source)
+{
+	OBSDataAutoRelease settings = obs_source_get_settings(part);
+	return str(obs_data_get_string(settings, key::from)) == str(obs_source_get_unversioned_id(source));
 }
 
 struct Finder {
@@ -48,6 +66,8 @@ bool addToLiveScene(const std::string &sourceName)
 	obs_sceneitem_t *item = obs_scene_add(scene, source);
 	if (item)
 		obs_sceneitem_set_order(item, OBS_ORDER_MOVE_TOP);
+	if (item && wordsHaveAPart(current, sourceName))
+		obs_sceneitem_set_visible(item, false); // they show in their part of the split screen
 	return item != nullptr;
 }
 
@@ -103,6 +123,10 @@ void hide(const std::string &sourceName)
 	OBSDataAutoRelease settings = obs_data_create();
 	obs_data_set_bool(settings, key::shown, false);
 	obs_source_update(source, settings); // only "shown" changes; the words stay
+	eachPart([&](obs_source_t *part) {
+		if (cameFrom(part, source))
+			obs_source_update(part, settings);
+	});
 }
 
 void restyle(const std::string &sourceName, const SlideStyle &style)
@@ -113,6 +137,11 @@ void restyle(const std::string &sourceName, const SlideStyle &style)
 	OBSDataAutoRelease settings = obs_data_create();
 	writeStyle(settings, style);
 	obs_source_update(source, settings);
+	writeStyle(settings, partStyle(style));
+	eachPart([&](obs_source_t *part) {
+		if (cameFrom(part, source))
+			obs_source_update(part, settings);
+	});
 }
 
 bool send(const std::string &sourceName, const Slide &slide)
@@ -126,7 +155,35 @@ bool send(const std::string &sourceName, const Slide &slide)
 	writeStyle(settings, slide.style);
 	obs_data_set_bool(settings, key::shown, slide.shown);
 	obs_source_update(source, settings);
+	writeStyle(settings, partStyle(slide.style));
+	obs_data_set_string(settings, key::from, obs_source_get_unversioned_id(source));
+	eachPart([&](obs_source_t *part) {
+		if (slide.shown || cameFrom(part, source)) // a hidden verse leaves the song on screen alone
+			obs_source_update(part, settings);
+	});
 	return true;
+}
+
+void fillPart(obs_source_t *words, const SlideStyle &idle)
+{
+	if (!words)
+		return;
+	OBSDataAutoRelease settings = obs_data_create();
+	writeStyle(settings, partStyle(idle));
+	for (const char *id : {"laycue_scripture", "laycue_lyrics"}) {
+		for (const std::string &name : sourcesOf(id)) {
+			OBSSourceAutoRelease source = obs_get_source_by_name(name.c_str());
+			OBSDataAutoRelease from = source ? obs_source_get_settings(source) : nullptr;
+			if (!from || !obs_data_get_bool(from, key::shown))
+				continue;
+			obs_data_set_string(settings, key::text, obs_data_get_string(from, key::text));
+			obs_data_set_string(settings, key::caption, obs_data_get_string(from, key::caption));
+			writeStyle(settings, partStyle(readStyle(from)));
+			obs_data_set_bool(settings, key::shown, true);
+			obs_data_set_string(settings, key::from, id);
+		}
+	}
+	obs_source_update(words, settings);
 }
 
 } // namespace laycue::slides

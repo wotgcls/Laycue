@@ -6,12 +6,16 @@
 #include "obs/moving-backdrop.hpp"
 #include "obs/overlay-items.hpp"
 #include "obs/scene-util.hpp"
+#include "packs/pack-link.hpp"
+#include "slides/slide-control.hpp"
+#include "slides/slide-source.hpp"
 
 #include <obs-frontend-api.h>
 #include <obs.hpp>
 #include <plugin-support.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <utility>
 
@@ -38,10 +42,17 @@ bool isSlotSource(const Layout &layout, const std::string &uuid)
 					    [&](const SlotSource &slot) { return slot.uuid == uuid; });
 }
 
+// Words that have a part to themselves, instead of lying over a slide or a camera.
+bool isWordsSlot(const Layout &layout, size_t slot)
+{
+	return !layout.wordsUuid.empty() && slot < layout.sources.size() &&
+	       layout.sources[slot].uuid == layout.wordsUuid;
+}
+
 bool isOwn(const Layout &layout, const std::string &uuid)
 {
-	return isSlotSource(layout, uuid) ||
-	       (!uuid.empty() && (uuid == layout.backgroundUuid || uuid == layout.frameUuid));
+	return isSlotSource(layout, uuid) || (!uuid.empty() && (uuid == layout.backgroundUuid ||
+								uuid == layout.frameUuid || uuid == layout.wordsUuid));
 }
 
 // Every item of the scene, bottom to top.
@@ -109,6 +120,34 @@ std::string ensureImage(obs_scene_t *scene, const std::string &uuid, const std::
 	return id;
 }
 
+// The source for verses and songs in one part. Empty if the Bible and Songs plugins aren't installed.
+std::string ensureWords(obs_scene_t *scene, const Layout &layout)
+{
+	OBSSourceAutoRelease source = layout.wordsUuid.empty() ? nullptr
+							       : obs_get_source_by_uuid(layout.wordsUuid.c_str());
+	if (!source) {
+		if (!obs_source_get_display_name(slides::kWordsId))
+			return std::string();
+		source = obs_source_create(slides::kWordsId, freeSourceName("Laycue words · " + layout.name).c_str(),
+					   nullptr, nullptr);
+		slides::fillPart(source, packs::currentLook().scripture);
+	}
+	const std::string id = str(source ? obs_source_get_uuid(source) : nullptr);
+	if (id.empty() || (!itemForSource(scene, id) && !obs_scene_add(scene, source)))
+		return std::string();
+	return id;
+}
+
+// While words fill a part, their own layers stay closed in this scene, and open again when they don't.
+void setWordLayers(obs_scene_t *scene, bool open)
+{
+	for (obs_sceneitem_t *item : itemsOf(scene)) {
+		const char *kind = obs_source_get_unversioned_id(obs_sceneitem_get_source(item));
+		if (kind && (str(kind) == "laycue_scripture" || str(kind) == "laycue_lyrics"))
+			obs_sceneitem_set_visible(item, open);
+	}
+}
+
 // Puts a picture item over the whole canvas at the bottom of the stack.
 void placeFullCanvas(obs_scene_t *scene, const std::string &uuid, const Canvas &canvas, bool cover)
 {
@@ -138,13 +177,15 @@ std::vector<RectF> partBoxes(const Layout &layout)
 		return slotRects(adjusted, canvas.w, canvas.h, 0);
 	std::vector<PartSize> sizes;
 	for (size_t i = 0; i < layout.sources.size(); ++i) {
-		PartSize size{canvas.w, canvas.h, layout.fit == FitMode::Whole && int(i) != layout.follow};
+		PartSize size{canvas.w, canvas.h,
+			      layout.fit == FitMode::Whole && int(i) != layout.follow && !isWordsSlot(layout, i)};
 		OBSSourceAutoRelease source = obs_get_source_by_uuid(layout.sources[i].uuid.c_str());
 		if (source)
 			sourceSize(source, canvas, size.w, size.h);
 		sizes.push_back(size);
 	}
-	const Room room = layout.keepClear ? Room{layout.topRoom, canvas.h * kWordsRoom, layout.topFrom, layout.topTo}
+	const Room room = layout.keepClear ? Room{layout.topRoom, layout.words >= 0 ? 0 : canvas.h * kWordsRoom,
+						  layout.topFrom, layout.topTo}
 					   : Room{};
 	return arrangeParts(adjusted, canvas.w, canvas.h, frameGap(canvas.w, canvas.h), room, sizes);
 }
@@ -183,6 +224,22 @@ bool fitLayout(const Layout &layout)
 	const bool framed = !layout.background.empty();
 	const std::vector<RectF> rects = partBoxes(layout);
 
+	// Verses and songs lie over their part, see-through until they show.
+	OBSSourceAutoRelease words = layout.words < 0 ? nullptr : obs_get_source_by_uuid(layout.wordsUuid.c_str());
+	if (words && size_t(layout.words) < rects.size()) {
+		const RectF &part = rects[size_t(layout.words)];
+		OBSDataAutoRelease settings = obs_data_create();
+		obs_data_set_int(settings, slides::key::partWidth, std::lround(part.w));
+		obs_data_set_int(settings, slides::key::partHeight, std::lround(part.h));
+		obs_data_set_bool(settings, slides::key::idle, isWordsSlot(layout, size_t(layout.words)));
+		obs_source_update(words, settings);
+		if (obs_sceneitem_t *item = itemForSource(scene, layout.wordsUuid)) {
+			placeItem(item, part, Crop{});
+			obs_sceneitem_set_visible(item, true);
+			obs_sceneitem_set_order(item, OBS_ORDER_MOVE_BOTTOM); // the parts go under it next
+		}
+	}
+
 	// Slots are stacked in order, so a later slot (the small picture) sits above an earlier one. They go to the bottom,
 	// last one first: a logo, a song or a verse in this scene stays on top of them.
 	for (size_t i = std::min(rects.size(), layout.sources.size()); i-- > 0;) {
@@ -212,6 +269,8 @@ bool fitLayout(const Layout &layout)
 				placement.crop.right = total - placement.crop.left;
 			}
 		}
+		if (isWordsSlot(layout, i))
+			placement = {rects[i], Crop{}}; // it is drawn at the size of its part
 		placeItem(item, placement.box, placement.crop);
 		obs_sceneitem_set_visible(item, true);
 		obs_sceneitem_set_order(item, OBS_ORDER_MOVE_BOTTOM);
@@ -263,6 +322,14 @@ LayoutBuildResult buildLayoutScene(const Layout &input, const Layout *before)
 					   : ensureImage(scene, layout.frameUuid, "Laycue frames · " + layout.name,
 							 layout.framePath);
 	}
+
+	if (scene && layout.words >= 0) {
+		layout.wordsUuid = ensureWords(scene, layout);
+		if (layout.wordsUuid.empty())
+			layout.words = -1;
+	}
+	if (scene && (layout.words >= 0 || (before && before->words >= 0)))
+		setWordLayers(scene, layout.words < 0);
 
 	// Only what Laycue itself put there for the layout before this change goes; the rest is the operator's.
 	if (scene && before) {

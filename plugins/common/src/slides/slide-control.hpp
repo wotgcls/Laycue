@@ -3,6 +3,8 @@
 
 #include "slides/slide-style.hpp"
 
+#include <obs.h>
+
 #include <string>
 #include <vector>
 
@@ -34,6 +36,9 @@ void hideOthers(const char *keepId);
 // For words that were already up when OBS started: fades them out, or changes only their look. The words stay.
 void hide(const std::string &sourceName);
 void restyle(const std::string &sourceName, const SlideStyle &style);
+
+// Fills the words source of a split screen (kWordsId) with what is on screen now, or with `idle`'s look when nothing is.
+void fillPart(obs_source_t *words, const SlideStyle &idle);
 
 // Writes the slide into the source; it fades to the new words (or out, when `shown` is false).
 bool send(const std::string &sourceName, const Slide &slide);

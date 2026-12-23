@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include "motion/logo-motion.hpp"
 
 #include "core/easing.hpp"
 #include "core/qr.hpp"
@@ -6,6 +7,7 @@
 #include "core/title-clock.hpp"
 #include "core/title-templates.hpp"
 
+#include <cmath>
 #include <map>
 #include <set>
 
@@ -130,10 +132,10 @@ TEST_CASE("titles: the ticker wraps and says how many copies fill the view")
 	CHECK(ticker.offset() >= 0.0);
 }
 
-TEST_CASE("titles: there are 88 built-in templates with unique ids and sensible values")
+TEST_CASE("titles: there are 79 built-in templates with unique ids and sensible values")
 {
 	const auto &all = builtInTemplates();
-	CHECK_EQ(int(all.size()), 88);
+	CHECK_EQ(int(all.size()), 79);
 	std::set<std::string> ids;
 	for (const auto &t : all) {
 		ids.insert(t.id);
@@ -143,7 +145,7 @@ TEST_CASE("titles: there are 88 built-in templates with unique ids and sensible 
 		if (t.tickerSpeed > 0.0)
 			CHECK(t.category == Category::Ticker);
 	}
-	CHECK_EQ(int(ids.size()), 88);
+	CHECK_EQ(int(ids.size()), 79);
 	CHECK(findTemplate("nope") == nullptr);
 }
 
@@ -156,16 +158,15 @@ TEST_CASE("titles: every category has templates, the Live and Social ones are wh
 			   Category::Social, Category::News, Category::Notes})
 		CHECK(perCategory[c] >= 2);
 	CHECK_EQ(perCategory[Category::Notes], 4);
-	for (const char *id :
-	     {"logo-sweep", "logo-spin", "logo-pulse", "logo-float", "logo-flip", "logo-ripple", "logo-hop",
-	      "logo-reveal", "logo-orbit", "logo-water", "logo-glass-cube", "logo-glass-disc"}) {
+	for (const char *id : {"logo-sweep", "logo-spin", "logo-reveal", "logo-lockup"}) {
 		const TitleTemplate *t = findTemplate(id);
-		CHECK(t != nullptr);
-		if (t) {
-			CHECK(t->usesLogo);
-			CHECK(t->pulseSeconds > 0.0); // the logo effect repeats while the title is up
-		}
+		CHECK(t && t->usesLogo && t->pulseSeconds >= 8.0); // mostly at rest
 	}
+	const TitleTemplate *still = findTemplate("logo-still");
+	CHECK(still && still->usesLogo && !isContinuous(*still));
+	// Logo animations that are gone: a saved title gets the calm one that is most like it.
+	CHECK(findTemplate("logo-hop") == findTemplate("logo-sweep"));
+	CHECK(findTemplate("logo-glass-cube") == findTemplate("logo-spin"));
 	const TitleTemplate *crawl = findTemplate("desk-crawl");
 	CHECK(crawl != nullptr);
 	if (crawl)
@@ -661,4 +662,27 @@ TEST_CASE("titles: a link becomes a QR code of the right size, with its fixed ma
 	// The same link always gives the same code; a different link gives a different one.
 	CHECK(encodeQr("https://example.com/give").modules == encodeQr("https://example.com/give").modules);
 	CHECK(encodeQr("https://example.com/give").modules != encodeQr("https://example.com/gift").modules);
+}
+
+TEST_CASE("logo motion: it rests, moves smoothly, and never shows words backwards")
+{
+	using namespace laycue::motion;
+	int moving = 0;
+	double last = -1e9;
+	for (int i = 0; i < 800; ++i) { // one repeat, a hundredth of a second at a time
+		const Glint g = glintAt(i / 100.0, 300, 200);
+		if (!g.on)
+			continue;
+		if (moving++ == 0)
+			CHECK(g.centre + g.half + kGlintSlant * 100 <= 0); // comes in from outside
+		CHECK(g.centre >= last);
+		last = g.centre;
+	}
+	CHECK(moving > 100 && moving < 200);
+	CHECK(last - 90 - kGlintSlant * 100 >= 290); // and leaves on the other side
+	CHECK(!glintAt(1.5, 0, 0).on);
+	for (int i = 0; i < 1400; ++i)
+		CHECK(std::cos(facing(turnAt(i / 100.0))) >= -1e-9);
+	CHECK_EQ(turnAt(0.5), 0.0);
+	CHECK_EQ(turnAt(5.0), 0.0);
 }

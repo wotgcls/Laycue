@@ -14,6 +14,7 @@ target_sources(
     src/hotkey-set.hpp
     src/motion/life.hpp
     src/motion/living.cpp
+    src/motion/logo-motion.hpp
     src/motion/living.hpp
     src/net/http.cpp
     src/net/http.hpp

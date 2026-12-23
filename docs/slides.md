@@ -17,3 +17,5 @@ To show slides beside the speaker, see [`speaker-following.md`](speaker-followin
 **Graphics** tab → **Add a picture or moving logo**. Pictures (PNG with a see-through background is best) or a loop (WebM or MOV with
 transparency). A picture as big as the screen is placed over the whole screen; a logo goes in a corner. Choose the corner and size on its
 row, and turn on **In every scene** to keep it up while cameras change. Songs, verses and names always appear on top of it.
+
+The button beside the place says how a picture moves: **Still**, **Light swipe** or **Slow turn**. A new corner logo starts with Light swipe and a whole-screen theme starts Still. Videos have their own movement, so they don't have this button. It is a filter on the picture Laycue added (`obs/logo-motion-filter.*`).

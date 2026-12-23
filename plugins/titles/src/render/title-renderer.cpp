@@ -2,6 +2,7 @@
 
 #include "core/easing.hpp"
 #include "core/qr.hpp"
+#include "motion/logo-motion.hpp"
 #include "render/brand-icons.hpp"
 
 #include <QFileInfo>
@@ -2263,85 +2264,6 @@ QRectF logoBox(const Ctx &)
 	return QRectF(kLeft, 64, s, s);
 }
 
-// Logo Light Sweep: the logo with a band of light that crosses it every few seconds, only over the logo itself.
-void logoSweep(Ctx &c)
-{
-	const QImage logo = logoImage(c.x.logoPath);
-	const QRectF box = logoBox(c);
-	const double a = c.part(0.0, 0.6);
-	const int size = int(std::ceil(box.width() * c.p.transform().m11()));
-	QImage layer(std::max(size, 1), std::max(size, 1), QImage::Format_ARGB32_Premultiplied);
-	layer.fill(Qt::transparent);
-	{
-		QPainter q(&layer);
-		q.setRenderHint(QPainter::Antialiasing, true);
-		q.setRenderHint(QPainter::SmoothPixmapTransform, true);
-		q.scale(layer.width() / box.width(), layer.height() / box.height());
-		drawLogoOrMarkOn(q, c, logo, QRectF(0, 0, box.width(), box.height()), c.accent, c.ink, 1.0);
-		const double t = easeInOut(logoPhase(c) / 0.4); // the sweep takes the first 40% of each repeat
-		if (logoPhase(c) < 0.4) {
-			q.setCompositionMode(QPainter::CompositionMode_SourceAtop);
-			const double bw = box.width() * 0.55;
-			const double x = -bw + (box.width() + 2 * bw) * t;
-			QLinearGradient g(x, 0, x + bw, 0);
-			// Silver edges around a bright core: the core shows on dark and coloured logos, the silver
-			// edges show on white ones, so the sweep is visible whatever the logo looks like.
-			g.setColorAt(0.0, QColor(150, 158, 170, 0));
-			g.setColorAt(0.3, QColor(125, 133, 148, 215));
-			g.setColorAt(0.5, QColor(255, 255, 255, 240));
-			g.setColorAt(0.7, QColor(125, 133, 148, 215));
-			g.setColorAt(1.0, QColor(150, 158, 170, 0));
-			q.setPen(Qt::NoPen);
-			q.setBrush(g);
-			QPolygonF band;
-			band << QPointF(x + bw * 0.25, 0) << QPointF(x + bw * 1.25, 0)
-			     << QPointF(x + bw * 0.75, box.height()) << QPointF(x - bw * 0.25, box.height());
-			q.drawPolygon(band);
-		}
-	}
-	// Draw the layer with the painter's current transform.
-	c.p.save();
-	c.p.setOpacity(c.p.opacity() * a);
-	c.p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-	c.p.drawImage(box, layer);
-	c.p.restore();
-}
-
-// Logo Spin: the logo turns on its vertical axis once every few seconds, shading as it turns edge-on.
-void logoSpin(Ctx &c)
-{
-	const QImage logo = logoImage(c.x.logoPath);
-	const QRectF box = logoBox(c);
-	const double a = c.part(0.0, 0.6);
-	const double turn = easeInOut(logoPhase(c) / 0.5); // one full turn in the first half of each repeat
-	const double angle = logoPhase(c) < 0.5 ? turn * 2.0 * kPi : 0.0;
-	const double sx = std::max(0.02, std::abs(std::cos(angle)));
-	const int size = int(std::ceil(box.width() * c.p.transform().m11()));
-	QImage layer(std::max(size, 1), std::max(size, 1), QImage::Format_ARGB32_Premultiplied);
-	layer.fill(Qt::transparent);
-	{
-		QPainter q(&layer);
-		q.setRenderHint(QPainter::Antialiasing, true);
-		q.setRenderHint(QPainter::SmoothPixmapTransform, true);
-		q.scale(layer.width() / box.width(), layer.height() / box.height());
-		drawLogoOrMarkOn(q, c, logo, QRectF(0, 0, box.width(), box.height()), c.accent, c.ink, 1.0);
-		q.setCompositionMode(QPainter::CompositionMode_SourceAtop);
-		q.fillRect(QRectF(0, 0, box.width(), box.height()), QColor(0, 0, 0, int(150 * (1.0 - sx))));
-	}
-	c.p.save();
-	c.p.setOpacity(c.p.opacity() * a);
-	c.p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-	c.p.translate(box.center());
-	c.p.scale(sx, 1.0 - 0.05 * (1.0 - sx));
-	c.p.translate(-box.center());
-	c.p.drawImage(box, layer);
-	c.p.restore();
-}
-
-// ---- More logo animations: modern broadcast "bug" motions, all quiet and repeating ---------------------------
-
-enum class LogoFx { Pulse, Float, Flip, Ripple, Hop, Reveal, Orbit, Water };
-
 // The logo drawn once into a square picture, so a motion can move it as one piece.
 QImage logoLayer(const Ctx &c, const QImage &logo, const QRectF &box)
 {
@@ -2358,363 +2280,112 @@ QImage logoLayer(const Ctx &c, const QImage &logo, const QRectF &box)
 	return layer;
 }
 
-// The logo's own shape pushed about like a reflection in water: rows slide sideways and columns up and down
-// in travelling waves. `amount` is 0 (still) to 1 (the strongest the effect gets).
-QImage waterWarp(const QImage &src, double amount, double phase)
+// The light that passes over a logo: only where the logo is.
+void paintGlint(QImage &layer, const motion::Glint &g)
 {
-	const int w = src.width(), h = src.height();
-	if (w < 4 || h < 4)
-		return src;
-	QImage out(w, h, QImage::Format_ARGB32_Premultiplied);
-	out.fill(Qt::transparent);
-	QImage mid(w, h, QImage::Format_ARGB32_Premultiplied);
-	mid.fill(Qt::transparent);
-	const double ampX = amount * w * 0.02, ampY = amount * h * 0.012;
-	for (int y = 0; y < h; ++y) {
-		const double dx = ampX * std::sin(2.0 * kPi * (y * 2.4 / h) - phase);
-		const int shift = int(std::lround(dx));
-		const QRgb *from = reinterpret_cast<const QRgb *>(src.constScanLine(y));
-		QRgb *to = reinterpret_cast<QRgb *>(mid.scanLine(y));
-		for (int x = 0; x < w; ++x) {
-			const int sx = x - shift;
-			if (sx >= 0 && sx < w)
-				to[x] = from[sx];
-		}
+	if (!g.on)
+		return;
+	QPainter q(&layer);
+	q.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+	const double lean = motion::kGlintSlant, reach = 1.5;
+	const QPointF mid(g.centre, layer.height() / 2.0);
+	const QPointF step = QPointF(1.0, lean) * (g.half * reach / (1.0 + lean * lean));
+	QLinearGradient light(mid - step, mid + step);
+	for (int i = 0; i <= 24; ++i) {
+		const double d = (i / 12.0 - 1.0) * reach;
+		const double white = motion::glintLight(d), shade = motion::glintShade(d);
+		const double alpha = 1.0 - (1.0 - white) * (1.0 - shade);
+		const double grey = alpha > 0.0 ? white / alpha : 0.0;
+		light.setColorAt(i / 24.0, QColor::fromRgbF(float(grey), float(grey), float(grey), float(alpha)));
 	}
-	for (int x = 0; x < w; ++x) {
-		const double dy = ampY * std::sin(2.0 * kPi * (x * 1.8 / w) - phase * 0.8 + 1.2);
-		const int shift = int(std::lround(dy));
-		for (int y = 0; y < h; ++y) {
-			const int sy = y - shift;
-			if (sy >= 0 && sy < h)
-				reinterpret_cast<QRgb *>(out.scanLine(y))[x] =
-					reinterpret_cast<const QRgb *>(mid.constScanLine(sy))[x];
-		}
-	}
-	return out;
+	q.fillRect(layer.rect(), light);
 }
 
-void logoFx(Ctx &c, LogoFx fx)
+double logoSeconds(const Ctx &c)
 {
-	const QImage logo = logoImage(c.x.logoPath);
-	const QRectF box = logoBox(c);
-	const QImage layer = logoLayer(c, logo, box);
-	const double ph = logoPhase(c);
-	const QPointF mid = box.center();
+	return logoPhase(c) * c.t.pulseSeconds;
+}
+
+void drawLogoLayer(Ctx &c, const QRectF &box, const QImage &layer, double opacity)
+{
 	c.p.save();
 	c.p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-	c.p.setOpacity(c.p.opacity() * c.part(0.0, 0.6));
-	switch (fx) {
-	case LogoFx::Pulse: { // a soft glow swells behind the logo, which grows a touch with it
-		const double bump = ph < 0.5 ? std::sin(ph / 0.5 * kPi) : 0.0;
-		const double r = box.width() * 0.9;
-		QColor halo = c.accent;
-		QRadialGradient g(mid, r);
-		halo.setAlpha(int(115 * bump));
-		g.setColorAt(0.4, halo);
-		halo.setAlpha(0);
-		g.setColorAt(1.0, halo);
-		c.p.setPen(Qt::NoPen);
-		c.p.setBrush(g);
-		c.p.drawEllipse(mid, r, r);
-		c.p.translate(mid);
-		c.p.scale(1.0 + 0.08 * bump, 1.0 + 0.08 * bump);
-		c.p.translate(-mid);
-		c.p.drawImage(box, layer);
-		break;
-	}
-	case LogoFx::Float: { // a slow drift up and down over a soft shadow
-		const double lift = std::sin(ph * 2.0 * kPi);
-		c.p.drawImage(box.translated(0, -10 * lift), layer);
-		break;
-	}
-	case LogoFx::Flip: { // turns over on its horizontal axis, shading as it goes edge-on
-		const double angle = ph < 0.45 ? easeInOut(ph / 0.45) * 2.0 * kPi : 0.0;
-		const double sy = std::max(0.02, std::abs(std::cos(angle)));
-		QImage shaded = layer;
-		{
-			QPainter q(&shaded);
-			q.setCompositionMode(QPainter::CompositionMode_SourceAtop);
-			q.fillRect(shaded.rect(), QColor(0, 0, 0, int(150 * (1.0 - sy))));
-		}
-		c.p.translate(mid);
-		c.p.scale(1.0 - 0.05 * (1.0 - sy), sy);
-		c.p.translate(-mid);
-		c.p.drawImage(box, shaded);
-		break;
-	}
-	case LogoFx::Ripple: { // two rings spread out from the logo and fade
-		c.p.drawImage(box, layer);
-		for (int k = 0; k < 2; ++k) {
-			const double t = ph / 0.75 - 0.22 * k;
-			if (t <= 0.0 || t >= 1.0)
-				continue;
-			const double r = box.width() * (0.5 + 0.5 * easeInOut(t));
-			QColor ring = c.accent;
-			ring.setAlpha(int(210 * (1.0 - t)));
-			c.p.setBrush(Qt::NoBrush);
-			c.p.setPen(QPen(ring, 6.0 * (1.0 - t) + 1.5));
-			c.p.drawEllipse(mid, r, r);
-		}
-		break;
-	}
-	case LogoFx::Hop: { // two small hops that settle, with a touch of squash on landing
-		const double u = std::clamp(ph / 0.4, 0.0, 1.0);
-		const double arc = ph < 0.4 ? std::abs(std::sin(u * 2.0 * kPi)) * (1.0 - 0.55 * u) : 0.0;
-		const double squash = ph < 0.4 ? 0.07 * (1.0 - arc) * (1.0 - u) : 0.0;
-		c.p.translate(mid.x(), box.bottom());
-		c.p.scale(1.0 + squash * 0.8, 1.0 - squash);
-		c.p.translate(-mid.x(), -box.bottom());
-		c.p.drawImage(box.translated(0, -34 * arc), layer);
-		break;
-	}
-	case LogoFx::Reveal: { // wipes away to the left behind a thin line, then wipes back in
-		double r = 1.0;
-		if (ph < 0.18)
-			r = 1.0 - easeInOut(ph / 0.18);
-		else if (ph < 0.36)
-			r = easeInOut((ph - 0.18) / 0.18);
-		const double edge = box.left() + box.width() * r;
-		c.p.save();
-		c.p.setClipRect(QRectF(box.left() - 4, box.top() - 4, box.width() * r + 4, box.height() + 8));
-		c.p.drawImage(box, layer);
-		c.p.restore();
-		if (r > 0.01 && r < 0.99)
-			fillRect(c.p, QRectF(edge - 1.5, box.top(), 3, box.height()), c.accent);
-		break;
-	}
-	case LogoFx::Water: { // the logo ripples like water while a silver sheen drifts across it
-		const double u = ph < 0.6 ? ph / 0.6 : 0.0;
-		const double env = std::sin(u * kPi); // swells in, settles out
-		QImage rippled = waterWarp(layer, env, u * 4.0 * kPi);
-		if (env > 0.01) {
-			QPainter q(&rippled);
-			q.setCompositionMode(QPainter::CompositionMode_SourceAtop);
-			const double w = rippled.width(), h = rippled.height();
-			const double x = -w * 0.5 + w * 2.0 * u;
-			QLinearGradient g(x, 0, x + w * 0.5, h * 0.3);
-			g.setColorAt(0.0, QColor(150, 158, 170, 0));
-			g.setColorAt(0.3, QColor(150, 158, 170, int(150 * env)));
-			g.setColorAt(0.5, QColor(255, 255, 255, int(230 * env)));
-			g.setColorAt(0.7, QColor(150, 158, 170, int(150 * env)));
-			g.setColorAt(1.0, QColor(150, 158, 170, 0));
-			q.fillRect(rippled.rect(), g);
-		}
-		c.p.drawImage(box, rippled);
-		break;
-	}
-	case LogoFx::Orbit: { // a short arc circles the logo
-		c.p.drawImage(box, layer);
-		const double r = box.width() * 0.62;
-		const QRectF ring(mid.x() - r, mid.y() - r, 2 * r, 2 * r);
-		QColor faint = c.accent;
-		faint.setAlpha(60);
-		c.p.setBrush(Qt::NoBrush);
-		c.p.setPen(QPen(faint, 3.0));
-		c.p.drawEllipse(ring);
-		c.p.setPen(QPen(c.accent, 6.0, Qt::SolidLine, Qt::RoundCap));
-		c.p.drawArc(ring, int(-ph * 360.0 * 16.0), 100 * 16);
-		break;
-	}
-	}
+	c.p.setOpacity(c.p.opacity() * opacity);
+	c.p.drawImage(box, layer);
 	c.p.restore();
 }
 
-void logoPulse(Ctx &c)
+void logoStill(Ctx &c)
 {
-	logoFx(c, LogoFx::Pulse);
+	const QRectF box = logoBox(c);
+	drawLogoLayer(c, box, logoLayer(c, logoImage(c.x.logoPath), box), c.part(0.0, 0.6));
 }
-void logoFloat(Ctx &c)
+
+// Light Swipe: now and then a light passes over the logo.
+void logoSweep(Ctx &c)
 {
-	logoFx(c, LogoFx::Float);
+	const QRectF box = logoBox(c);
+	QImage layer = logoLayer(c, logoImage(c.x.logoPath), box);
+	paintGlint(layer, motion::glintAt(logoSeconds(c), layer.width(), layer.height()));
+	drawLogoLayer(c, box, layer, c.part(0.0, 0.6));
 }
-void logoFlip(Ctx &c)
-{
-	logoFx(c, LogoFx::Flip);
-}
-void logoRipple(Ctx &c)
-{
-	logoFx(c, LogoFx::Ripple);
-}
-void logoHop(Ctx &c)
-{
-	logoFx(c, LogoFx::Hop);
-}
+
+// Wipe On: a soft edge draws the logo in from the left once; after that it is a Light Swipe.
 void logoReveal(Ctx &c)
 {
-	logoFx(c, LogoFx::Reveal);
-}
-void logoOrbit(Ctx &c)
-{
-	logoFx(c, LogoFx::Orbit);
-}
-
-void logoWater(Ctx &c)
-{
-	logoFx(c, LogoFx::Water);
-}
-
-// ---- Glass Cube and Glass Disc: the logo floats inside a transparent solid that turns ---------------------
-
-// A tiny 3D view: turns a point in the solid's space (y up, z toward the viewer) into a point on the picture,
-// looking slightly down on it with a touch of perspective.
-struct GlassView {
-	QPointF mid;
-	double tilt = 0.30;
-	double dist = 420.0;
-	QPointF at(double x, double y, double z, double *depth = nullptr) const
-	{
-		if (depth)
-			*depth = z;
-		const double p = dist / (dist - z);
-		return QPointF(mid.x() + x * p, mid.y() - y * std::cos(tilt) * p + z * std::sin(tilt) * p);
+	const QRectF box = logoBox(c);
+	QImage layer = logoLayer(c, logoImage(c.x.logoPath), box);
+	const double shown = c.part(0.0, 1.0);
+	if (shown < 1.0) {
+		const double soft = layer.width() * 0.3;
+		const double edge = -soft + (layer.width() + soft) * shown;
+		QLinearGradient mask(edge, 0, edge + soft, 0);
+		mask.setColorAt(0.0, Qt::black);
+		mask.setColorAt(1.0, Qt::transparent);
+		QPainter q(&layer);
+		q.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+		q.fillRect(layer.rect(), mask);
+	} else {
+		paintGlint(layer, motion::glintAt(logoSeconds(c), layer.width(), layer.height()));
 	}
-};
-
-// One pane of glass: a faint cool tint, a diagonal sheen that slides as the solid turns, and a bright edge.
-void glassPane(Ctx &c, const QPolygonF &poly, double facing, double turn, double strength)
-{
-	const QRectF bb = poly.boundingRect();
-	QLinearGradient g(bb.topLeft(), bb.bottomRight());
-	const double band = 0.5 + 0.42 * std::sin(turn);
-	g.setColorAt(0.0, QColor(215, 232, 248, int(70 * strength)));
-	g.setColorAt(std::clamp(band - 0.12, 0.01, 0.98), QColor(190, 215, 238, int(24 * strength)));
-	g.setColorAt(std::clamp(band, 0.02, 0.99), QColor(255, 255, 255, int(120 * strength * facing)));
-	g.setColorAt(std::clamp(band + 0.12, 0.03, 0.995), QColor(190, 215, 238, int(24 * strength)));
-	g.setColorAt(1.0, QColor(170, 200, 228, int(60 * strength)));
-	c.p.setBrush(g);
-	c.p.setPen(
-		QPen(QColor(255, 255, 255, int(70 + 130 * facing)), 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-	c.p.drawPolygon(poly);
+	drawLogoLayer(c, box, layer, 1.0);
 }
 
-// The logo as a flat card standing in the middle of the solid, turned with it (so from behind it reads mirrored).
-void glassLogo(Ctx &c, const GlassView &v, const QImage &layer, const QRectF &box, double turn, double half)
+// Slow Turn: one whole turn now and then, then the logo rests facing you. It never shows its words backwards.
+void logoSpin(Ctx &c)
 {
-	if (std::abs(std::cos(turn)) < 0.03)
-		return; // edge-on: nothing to see
-	QPolygonF to;
-	for (const QPointF &q : {QPointF(-1, 1), QPointF(1, 1), QPointF(1, -1), QPointF(-1, -1)})
-		to << v.at(q.x() * half * std::cos(turn), q.y() * half, -q.x() * half * std::sin(turn));
-	QTransform t;
-	const QPolygonF from(QRectF(0, 0, box.width(), box.height()));
-	if (!QTransform::quadToQuad(QPolygonF({from[0], from[1], from[2], from[3]}), to, t))
+	const QRectF box = logoBox(c);
+	QImage layer = logoLayer(c, logoImage(c.x.logoPath), box);
+	const double angle = motion::facing(motion::turnAt(logoSeconds(c)));
+	if (std::fabs(angle) < 1e-4) {
+		drawLogoLayer(c, box, layer, c.part(0.0, 0.6));
 		return;
-	c.p.save();
-	c.p.setTransform(t, true);
-	c.p.drawImage(QRectF(0, 0, box.width(), box.height()), layer);
-	c.p.restore();
-}
-
-// How far round the solid is, 0..2pi: one smooth turn early in each repeat, then it rests facing the viewer.
-double glassTurn(const Ctx &c)
-{
-	const double ph = logoPhase(c);
-	return ph < 0.75 ? easeInOut(ph / 0.75) * 2.0 * kPi : 0.0;
-}
-
-// Logo Glass Cube: a transparent cube with the logo inside it, turning on its vertical axis.
-void logoGlassCube(Ctx &c)
-{
-	const QImage logo = logoImage(c.x.logoPath);
-	const QRectF box = logoBox(c);
-	const QImage layer = logoLayer(c, logo, box);
-	const double turn = glassTurn(c);
-	const GlassView v{box.center()};
-	const double a = 46.0, R = a * std::sqrt(2.0);
-	struct Face {
-		double facing; // cos of the angle between the face's normal and the viewer
-		QPolygonF poly;
-		double psi;
+	}
+	const double cosine = std::cos(angle), sine = std::sin(angle), eye = motion::kTurnDistance * box.width();
+	{
+		QPainter q(&layer);
+		q.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+		q.fillRect(layer.rect(), QColor(0, 0, 0, int(255 * motion::kTurnShade * (1.0 - cosine))));
+	}
+	const double half = box.width() / 2.0;
+	const double nearest = (eye - half * std::fabs(sine)) / eye; // the nearest edge keeps its height
+	const auto at = [&](double x, double y) {
+		const double p = nearest * eye / (eye - x * sine);
+		return box.center() + QPointF(x * cosine * p, y * p);
 	};
-	std::vector<Face> faces;
-	for (int k = 0; k < 4; ++k) {
-		const double p0 = turn + kPi / 4 + k * kPi / 2, p1 = p0 + kPi / 2;
-		QPolygonF poly;
-		poly << v.at(R * std::sin(p0), a, R * std::cos(p0)) << v.at(R * std::sin(p1), a, R * std::cos(p1))
-		     << v.at(R * std::sin(p1), -a, R * std::cos(p1)) << v.at(R * std::sin(p0), -a, R * std::cos(p0));
-		const double psi = turn + kPi / 2 + k * kPi / 2;
-		faces.push_back({std::cos(psi), poly, psi});
-	}
-	std::sort(faces.begin(), faces.end(), [](const Face &x, const Face &y) { return x.facing < y.facing; });
-	QPolygonF top, bottom;
-	for (int k = 0; k < 4; ++k) {
-		const double p = turn + kPi / 4 + k * kPi / 2;
-		top << v.at(R * std::sin(p), a, R * std::cos(p));
-		bottom << v.at(R * std::sin(p), -a, R * std::cos(p));
-	}
+	const QPolygonF from({{0, 0},
+			      {double(layer.width()), 0},
+			      {double(layer.width()), double(layer.height())},
+			      {0, double(layer.height())}});
+	const QPolygonF to({at(-half, -half), at(half, -half), at(half, half), at(-half, half)});
+	QTransform turned;
+	if (cosine < 0.02 || !QTransform::quadToQuad(from, to, turned))
+		return; // edge-on for a moment
 	c.p.save();
-	c.p.setRenderHint(QPainter::Antialiasing, true);
 	c.p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 	c.p.setOpacity(c.p.opacity() * c.part(0.0, 0.6));
-	glassPane(c, bottom, 0.2, turn, 0.8);
-	for (const Face &f : faces)
-		if (f.facing < 0)
-			glassPane(c, f.poly, 0.15, f.psi, 0.8);
-	glassLogo(c, v, layer, box, turn, a * 0.78);
-	for (const Face &f : faces)
-		if (f.facing >= 0)
-			glassPane(c, f.poly, f.facing, f.psi, 1.0);
-	glassPane(c, top, 0.7, turn, 1.0);
-	c.p.restore();
-}
-
-// Logo Glass Disc: a round, thick glass coin with the logo inside it, turning on its vertical axis.
-void logoGlassDisc(Ctx &c)
-{
-	const QImage logo = logoImage(c.x.logoPath);
-	const QRectF box = logoBox(c);
-	const QImage layer = logoLayer(c, logo, box);
-	const double turn = glassTurn(c);
-	const GlassView v{box.center()};
-	const double r = 58.0, t = 15.0;
-	constexpr int kSteps = 56;
-	const double nx = std::sin(turn), nz = std::cos(turn); // the disc's normal; (cos, -sin) runs along its face
-	auto rim = [&](double side, double al) {
-		const double ux = std::cos(turn) * std::cos(al), uz = -std::sin(turn) * std::cos(al);
-		return v.at(side * t * nx + r * ux, r * std::sin(al), side * t * nz + r * uz);
-	};
-	QPolygonF front, back;
-	const double s = nz >= 0 ? 1.0 : -1.0; // which face is nearer the viewer
-	for (int i = 0; i < kSteps; ++i) {
-		const double al = 2.0 * kPi * i / kSteps;
-		front << rim(s, al);
-		back << rim(-s, al);
-	}
-	c.p.save();
-	c.p.setRenderHint(QPainter::Antialiasing, true);
-	c.p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-	c.p.setOpacity(c.p.opacity() * c.part(0.0, 0.6));
-	glassPane(c, back, 0.15, turn + 1.0, 0.8);
-	// The rim, a ring of narrow strips; the far ones first so the near ones sit on top.
-	struct Strip {
-		double z;
-		QPolygonF poly;
-		double lit;
-	};
-	std::vector<Strip> strips;
-	for (int i = 0; i < kSteps; ++i) {
-		const double a0 = 2.0 * kPi * i / kSteps, a1 = 2.0 * kPi * (i + 1) / kSteps, am = (a0 + a1) / 2;
-		QPolygonF poly;
-		poly << v.at(t * nx + r * std::cos(turn) * std::cos(a0), r * std::sin(a0),
-			     t * nz - r * std::sin(turn) * std::cos(a0))
-		     << v.at(t * nx + r * std::cos(turn) * std::cos(a1), r * std::sin(a1),
-			     t * nz - r * std::sin(turn) * std::cos(a1))
-		     << v.at(-t * nx + r * std::cos(turn) * std::cos(a1), r * std::sin(a1),
-			     -t * nz - r * std::sin(turn) * std::cos(a1))
-		     << v.at(-t * nx + r * std::cos(turn) * std::cos(a0), r * std::sin(a0),
-			     -t * nz - r * std::sin(turn) * std::cos(a0));
-		const double outward = -std::sin(turn) * std::cos(am); // the strip's push toward the viewer
-		strips.push_back({outward, poly, std::max(0.0, outward + 0.4 * std::sin(am))});
-	}
-	std::sort(strips.begin(), strips.end(), [](const Strip &x, const Strip &y) { return x.z < y.z; });
-	c.p.setPen(Qt::NoPen);
-	for (const Strip &st : strips) {
-		c.p.setBrush(QColor(200, 222, 244, int(26 + 70 * std::min(1.0, st.lit))));
-		c.p.drawPolygon(st.poly);
-	}
-	glassLogo(c, v, layer, box, turn, r * 0.7);
-	glassPane(c, front, std::abs(nz), turn, 1.0);
+	c.p.setTransform(turned, true);
+	c.p.drawImage(QPointF(0, 0), layer);
 	c.p.restore();
 }
 
@@ -3062,55 +2733,6 @@ void glowName(Ctx &c)
 		    c.x.line2.toUpper(), f2, c.text, 2.0, a2);
 }
 
-// ---- Logo 3D Spin: the logo as a thick coin turning in space -----------------------------------------------------
-
-void logoSpin3d(Ctx &c)
-{
-	const QImage logo = logoImage(c.x.logoPath);
-	const QRectF box = logoBox(c);
-	const QImage layer = logoLayer(c, logo, box);
-	const double turn = logoPhase(c) * 2.0 * kPi; // one whole turn per repeat, steady like a turntable
-	const QPointF mid = box.center();
-	const double half = box.width() / 2.0, depth = 14.0, dist = 520.0;
-	auto at = [&](double x, double y, double z) {
-		const double rx = x * std::cos(turn) + z * std::sin(turn);
-		const double rz = -x * std::sin(turn) + z * std::cos(turn);
-		const double p = dist / (dist - rz);
-		return QPointF(mid.x() + rx * p, mid.y() + y * p);
-	};
-	auto face = [&](double z) {
-		QPolygonF to;
-		to << at(-half, -half, z) << at(half, -half, z) << at(half, half, z) << at(-half, half, z);
-		return to;
-	};
-	c.p.save();
-	c.p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-	c.p.setOpacity(c.p.opacity() * c.part(0.0, 0.6));
-	// The thickness: darker copies from the back face to the front, then the lit front face on top.
-	const QPolygonF from(QRectF(0, 0, box.width(), box.height()));
-	const QPolygonF src({from[0], from[1], from[2], from[3]});
-	QImage dark = layer;
-	{
-		QPainter q(&dark);
-		q.setCompositionMode(QPainter::CompositionMode_SourceAtop);
-		q.fillRect(dark.rect(), QColor(0, 0, 0, 150));
-	}
-	const bool frontVisible = std::cos(turn) >= 0.0;
-	const int steps = 10;
-	for (int i = 0; i <= steps; ++i) {
-		const double z = frontVisible ? -depth + depth * i / steps : depth - depth * i / steps;
-		const bool last = i == steps;
-		QTransform t;
-		if (std::abs(std::cos(turn)) < 0.02 || !QTransform::quadToQuad(src, face(z), t))
-			continue;
-		c.p.save();
-		c.p.setTransform(t, true);
-		c.p.drawImage(QRectF(0, 0, box.width(), box.height()), last ? layer : dark);
-		c.p.restore();
-	}
-	c.p.restore();
-}
-
 // ---- Quick Link: a link turned into a QR code, beside a title, a description and a tag ----------------------
 // Fields: line 1 = title, line 2 = description, tag = the small label (SCAN ME), note = the link itself.
 
@@ -3414,16 +3036,15 @@ void logoLockup(Ctx &c)
 	const QRectF dstM = markFirst ? dstA : dstB, dstW = markFirst ? dstB : dstA;
 
 	// How far the wordmark has tucked away: 0 out, 1 hidden. Hold, slide away, hold, slide back, hold.
-	const double ph = logoPhase(c);
-	double s = 0.0, bump = 0.0;
+	// It rests for half of the repeat.
+	const double ph = std::clamp((logoSeconds(c) - 3.0) / 6.0, 0.0, 1.0);
+	double s = 0.0;
 	if (ph >= 0.35 && ph < 0.5) {
 		s = easeInOut((ph - 0.35) / 0.15);
-		bump = std::sin((ph - 0.35) / 0.15 * kPi);
 	} else if (ph >= 0.5 && ph < 0.75) {
 		s = 1.0;
 	} else if (ph >= 0.75 && ph < 0.9) {
 		s = 1.0 - easeInOut((ph - 0.75) / 0.15);
-		bump = std::sin((ph - 0.75) / 0.15 * kPi);
 	}
 
 	// The wordmark moves toward the mark and is hidden by it, so it seems to slide in behind.
@@ -3439,48 +3060,20 @@ void logoLockup(Ctx &c)
 	c.p.drawImage(dstW.translated(dir * travel * s), img, srcW);
 	c.p.restore();
 
-	// While the mark is alone, a soft band of light crosses it and it gives one small pop, then the wordmark
-	// comes back out from behind it.
-	const double sweepU = (ph >= 0.52 && ph < 0.72) ? (ph - 0.52) / 0.20 : -1.0;
-	const double pop = sweepU >= 0.0 ? std::sin(sweepU * kPi) : 0.0;
-	const double pixelScale = c.p.transform().m11();
-
-	// The mark stays, with a very small swell as the wordmark tucks in or comes out.
-	c.p.translate(dstM.center());
-	const double swell = 1.0 + 0.05 * bump + 0.045 * pop;
-	c.p.scale(swell, swell);
-	c.p.translate(-dstM.center());
-	if (sweepU < 0.0) {
-		c.p.drawImage(dstM, img, srcM);
-	} else {
-		QImage layer(std::max(1, int(std::ceil(dstM.width() * pixelScale))),
-			     std::max(1, int(std::ceil(dstM.height() * pixelScale))),
-			     QImage::Format_ARGB32_Premultiplied);
-		layer.fill(Qt::transparent);
+	// While the mark is alone, a light passes over it.
+	const double scale = c.p.transform().m11();
+	QImage layer(std::max(1, int(std::ceil(dstM.width() * scale))),
+		     std::max(1, int(std::ceil(dstM.height() * scale))), QImage::Format_ARGB32_Premultiplied);
+	layer.fill(Qt::transparent);
+	{
 		QPainter q(&layer);
 		q.setRenderHint(QPainter::SmoothPixmapTransform, true);
 		q.drawImage(QRectF(0, 0, layer.width(), layer.height()), img, srcM);
-		q.setCompositionMode(QPainter::CompositionMode_SourceAtop); // light only lands on the mark itself
-		const double lw = layer.width(), lh = layer.height();
-		const double bw = lw * 0.6;
-		const double x = -bw + (lw + 2 * bw) * easeInOut(sweepU);
-		QLinearGradient g(x, 0, x + bw, 0);
-		// Silver edges around a bright core, so it shows on dark, coloured and white marks alike.
-		g.setColorAt(0.0, QColor(150, 158, 170, 0));
-		g.setColorAt(0.3, QColor(125, 133, 148, 200));
-		g.setColorAt(0.5, QColor(255, 255, 255, 235));
-		g.setColorAt(0.7, QColor(125, 133, 148, 200));
-		g.setColorAt(1.0, QColor(150, 158, 170, 0));
-		q.setPen(Qt::NoPen);
-		q.setBrush(g);
-		QPolygonF band;
-		band << QPointF(x + bw * 0.25, 0) << QPointF(x + bw * 1.25, 0) << QPointF(x + bw * 0.75, lh)
-		     << QPointF(x - bw * 0.25, lh);
-		q.drawPolygon(band);
-		q.end();
-		c.p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-		c.p.drawImage(dstM, layer);
 	}
+	if (ph > 0.5 && ph < 0.75)
+		paintGlint(layer,
+			   motion::glintAt(motion::kLogoRestFirst + (ph - 0.5) * 6.0, layer.width(), layer.height()));
+	c.p.drawImage(dstM, layer);
 	c.p.restore();
 }
 
@@ -4286,18 +3879,10 @@ const std::vector<StyleInfo> &styles()
 		{"network-name", networkName},
 		{"network-breaking", networkBreaking},
 		{"angular-logo", angularLogo},
+		{"logo-still", logoStill},
 		{"logo-sweep", logoSweep},
 		{"logo-spin", logoSpin},
-		{"logo-pulse", logoPulse},
-		{"logo-float", logoFloat},
-		{"logo-flip", logoFlip},
-		{"logo-ripple", logoRipple},
-		{"logo-hop", logoHop},
 		{"logo-reveal", logoReveal},
-		{"logo-orbit", logoOrbit},
-		{"logo-water", logoWater},
-		{"logo-glass-cube", logoGlassCube},
-		{"logo-glass-disc", logoGlassDisc},
 		{"logo-lockup", logoLockup},
 		{"name-lime-slant", nameLimeSlant},
 		{"name-edge-line", nameEdgeLine},
@@ -4309,7 +3894,6 @@ const std::vector<StyleInfo> &styles()
 		{"name-heavy-light", nameHeavyLight},
 		{"glow-headline", glowHeadline},
 		{"glow-name", glowName},
-		{"logo-spin3d", logoSpin3d},
 		{"quick-link-card", quickLinkCard},
 		{"quick-link-bar", quickLinkBar},
 		{"quick-link-poster", quickLinkPoster},

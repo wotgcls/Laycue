@@ -177,3 +177,11 @@ TEST_CASE("clock: it steps aside for a logo, and stays put when nothing is in th
 	// Two logos next to each other: past both.
 	CHECK_EQ(keepClear(digits, {logo, {1480, 65, 160, 160}}, 1920, 1080, 20).x, 1480.0 - 20 - 210);
 }
+
+TEST_CASE("clock: the message at zero has its moment and then leaves")
+{
+	CHECK_EQ(messageOpacity(0.0), 1.0);
+	CHECK_EQ(messageOpacity(kMessageSeconds), 1.0);
+	CHECK(messageOpacity(kMessageSeconds + 0.3) > 0.0 && messageOpacity(kMessageSeconds + 0.3) < 1.0);
+	CHECK_EQ(messageOpacity(3600.0), 0.0);
+}

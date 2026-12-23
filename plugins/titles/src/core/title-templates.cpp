@@ -1,5 +1,7 @@
 #include "core/title-templates.hpp"
 
+#include "motion/logo-motion.hpp"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -265,7 +267,7 @@ std::vector<TitleTemplate> buildAll()
 		t.usesLine1 = false;
 		t.usesLine2 = false;
 		t.usesLogo = true;
-		t.pulseSeconds = 4.0;
+		t.pulseSeconds = motion::kSwipeEvery;
 		all.push_back(t);
 	}
 	{
@@ -276,64 +278,20 @@ std::vector<TitleTemplate> buildAll()
 		t.usesLine1 = false;
 		t.usesLine2 = false;
 		t.usesLogo = true;
-		t.pulseSeconds = 5.0;
+		t.pulseSeconds = motion::kTurnEvery;
 		all.push_back(t);
 	}
 	{
-		auto t = make("logo-pulse", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite},
+		auto t = make("logo-still", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite},
 			      F::OutfitBold, F::OutfitBold, M::Fade, M::Fade);
 		t.palette.ink = kWhite;
 		t.anchorTop = true;
 		t.usesLine1 = false;
 		t.usesLine2 = false;
 		t.usesLogo = true;
-		t.pulseSeconds = 3.5;
 		all.push_back(t);
 	}
-	{
-		auto t = make("logo-float", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite},
-			      F::OutfitBold, F::OutfitBold, M::Fade, M::Fade);
-		t.palette.ink = kWhite;
-		t.anchorTop = true;
-		t.usesLine1 = false;
-		t.usesLine2 = false;
-		t.usesLogo = true;
-		t.pulseSeconds = 5.0;
-		all.push_back(t);
-	}
-	{
-		auto t = make("logo-flip", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite}, F::OutfitBold,
-			      F::OutfitBold, M::Fade, M::Fade);
-		t.palette.ink = kWhite;
-		t.anchorTop = true;
-		t.usesLine1 = false;
-		t.usesLine2 = false;
-		t.usesLogo = true;
-		t.pulseSeconds = 5.0;
-		all.push_back(t);
-	}
-	{
-		auto t = make("logo-ripple", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite},
-			      F::OutfitBold, F::OutfitBold, M::Fade, M::Fade);
-		t.palette.ink = kWhite;
-		t.anchorTop = true;
-		t.usesLine1 = false;
-		t.usesLine2 = false;
-		t.usesLogo = true;
-		t.pulseSeconds = 3.5;
-		all.push_back(t);
-	}
-	{
-		auto t = make("logo-hop", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite}, F::OutfitBold,
-			      F::OutfitBold, M::Fade, M::Fade);
-		t.palette.ink = kWhite;
-		t.anchorTop = true;
-		t.usesLine1 = false;
-		t.usesLine2 = false;
-		t.usesLogo = true;
-		t.pulseSeconds = 4.5;
-		all.push_back(t);
-	}
+
 	{
 		auto t = make("logo-reveal", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite},
 			      F::OutfitBold, F::OutfitBold, M::Fade, M::Fade);
@@ -342,53 +300,11 @@ std::vector<TitleTemplate> buildAll()
 		t.usesLine1 = false;
 		t.usesLine2 = false;
 		t.usesLogo = true;
-		t.pulseSeconds = 5.0;
+		t.pulseSeconds = motion::kSwipeEvery;
+		t.inSeconds = 1.1;
 		all.push_back(t);
 	}
-	{
-		auto t = make("logo-orbit", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite},
-			      F::OutfitBold, F::OutfitBold, M::Fade, M::Fade);
-		t.palette.ink = kWhite;
-		t.anchorTop = true;
-		t.usesLine1 = false;
-		t.usesLine2 = false;
-		t.usesLogo = true;
-		t.pulseSeconds = 3.0;
-		all.push_back(t);
-	}
-	{
-		auto t = make("logo-water", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite},
-			      F::OutfitBold, F::OutfitBold, M::Fade, M::Fade);
-		t.palette.ink = kWhite;
-		t.anchorTop = true;
-		t.usesLine1 = false;
-		t.usesLine2 = false;
-		t.usesLogo = true;
-		t.pulseSeconds = 5.0;
-		all.push_back(t);
-	}
-	{
-		auto t = make("logo-glass-cube", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite},
-			      F::OutfitBold, F::OutfitBold, M::Fade, M::Fade);
-		t.palette.ink = kWhite;
-		t.anchorTop = true;
-		t.usesLine1 = false;
-		t.usesLine2 = false;
-		t.usesLogo = true;
-		t.pulseSeconds = 6.0;
-		all.push_back(t);
-	}
-	{
-		auto t = make("logo-glass-disc", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite},
-			      F::OutfitBold, F::OutfitBold, M::Fade, M::Fade);
-		t.palette.ink = kWhite;
-		t.anchorTop = true;
-		t.usesLine1 = false;
-		t.usesLine2 = false;
-		t.usesLogo = true;
-		t.pulseSeconds = 6.0;
-		all.push_back(t);
-	}
+
 	{
 		auto t = make("logo-lockup", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite},
 			      F::OutfitBold, F::OutfitBold, M::Fade, M::Fade);
@@ -398,7 +314,7 @@ std::vector<TitleTemplate> buildAll()
 		t.usesLine2 = false;
 		t.usesLogo = true;
 		t.usesLogoParts = true;
-		t.pulseSeconds = 6.0;
+		t.pulseSeconds = 12.0;
 		all.push_back(t);
 	}
 
@@ -492,17 +408,7 @@ std::vector<TitleTemplate> buildAll()
 		t.pulseSeconds = 6.0; // the colours keep moving
 		all.push_back(t);
 	}
-	{
-		auto t = make("logo-spin3d", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite},
-			      F::OutfitBold, F::OutfitBold, M::Fade, M::Fade);
-		t.palette.ink = kWhite;
-		t.anchorTop = true;
-		t.usesLine1 = false;
-		t.usesLine2 = false;
-		t.usesLogo = true;
-		t.pulseSeconds = 4.0;
-		all.push_back(t);
-	}
+
 	// ---- Quick Link: a link as a QR code, with a title, a description and a tag (five looks) ----
 	{
 		auto t = make("quick-link-card", Category::Announce,
@@ -1080,8 +986,21 @@ const std::vector<TitleTemplate> &builtInTemplates()
 	return all;
 }
 
-const TitleTemplate *findTemplate(const std::string &id)
+std::string currentTemplateId(const std::string &id)
 {
+	// Logo animations that were taken out because they moved too much: the calm one that is most like each.
+	static const std::map<std::string, std::string> replaced = {
+		{"logo-pulse", "logo-sweep"},    {"logo-float", "logo-sweep"}, {"logo-hop", "logo-sweep"},
+		{"logo-ripple", "logo-sweep"},   {"logo-water", "logo-sweep"}, {"logo-orbit", "logo-sweep"},
+		{"logo-flip", "logo-spin"},      {"logo-spin3d", "logo-spin"}, {"logo-glass-cube", "logo-spin"},
+		{"logo-glass-disc", "logo-spin"}};
+	const auto found = replaced.find(id);
+	return found == replaced.end() ? id : found->second;
+}
+
+const TitleTemplate *findTemplate(const std::string &name)
+{
+	const std::string id = currentTemplateId(name);
 	for (const TitleTemplate &t : builtInTemplates()) {
 		if (t.id == id)
 			return &t;

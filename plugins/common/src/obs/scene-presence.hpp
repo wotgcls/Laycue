@@ -18,6 +18,9 @@ struct ScenePresence {
 
 ScenePresence presenceOf(const std::string &sourceName);
 
+// Whether verses and songs fill a part of this split screen, so that their own layer (`sourceName`) stays closed in it.
+bool wordsHaveAPart(obs_source_t *scene, const std::string &sourceName);
+
 // "Show" means viewers see it: when the live scene doesn't hold the layer, it is added on top, and a closed eye icon is
 // opened. With `unlessInPreview`, a layer waiting in Preview (Studio Mode) is left alone: it goes out with its scene.
 void bringToLiveScene(const std::string &sourceName, bool unlessInPreview = false);

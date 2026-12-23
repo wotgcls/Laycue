@@ -8,6 +8,9 @@
 #include "obs/pixel-reader.hpp"
 #include "obs/scene-reader.hpp"
 #include "obs/scene-util.hpp"
+#include "packs/pack-link.hpp"
+#include "slides/slide-control.hpp"
+#include "slides/slide-source.hpp"
 #include "slides/soft-backdrop.hpp"
 #include "ui/controls.hpp"
 #include "ui/labels.hpp"
@@ -36,6 +39,8 @@ namespace laycue::ui {
 namespace {
 // Stands for the Laycue Slides layer when there is none yet: it is made together with the layout.
 constexpr const char *kNewSlides = "new:laycue_slides";
+// Stands for the verses and songs of this layout.
+constexpr const char *kWords = "new:laycue_words";
 // The background choices, in the order they are shown.
 constexpr int kNone = 0;
 constexpr int kBible = 1;
@@ -52,6 +57,22 @@ bool isSlides(const std::string &uuid)
 		return true;
 	OBSSourceAutoRelease source = obs_get_source_by_uuid(uuid.c_str());
 	return source && str(obs_source_get_unversioned_id(source)) == "laycue_slides";
+}
+
+} // namespace
+
+namespace {
+
+// Pictures Laycue made for a layout, and the layers "Verses and songs" stands for.
+bool isLaycuesOwn(const std::string &uuid, const std::string &name)
+{
+	for (const char *prefix : {"Laycue · ", "Laycue words · ", "Laycue background · ", "Laycue frames · "}) {
+		if (name.rfind(prefix, 0) == 0)
+			return true;
+	}
+	OBSSourceAutoRelease source = obs_get_source_by_uuid(uuid.c_str());
+	const std::string id = str(source ? obs_source_get_unversioned_id(source) : nullptr);
+	return id == "laycue_scripture" || id == "laycue_lyrics" || id == slides::kWordsId;
 }
 
 } // namespace
@@ -75,7 +96,7 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 		template_ = initialTemplate;
 	// Everything a slot can show: sources with a picture, and the operator's own scenes.
 	for (const VideoSourceInfo &source : listVideoSources()) {
-		if (source.name.rfind("Laycue · ", 0) == 0)
+		if (isLaycuesOwn(source.uuid, source.name))
 			continue; // Laycue's own pictures aren't something to put in a layout
 		available_.push_back({source.uuid, source.name, QString()});
 	}
@@ -91,6 +112,8 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 		available_.push_back({scene.uuid, scene.name, lt("Laycue.Kind.Scene")});
 	}
 
+	if (obs_source_get_display_name(slides::kWordsId))
+		available_.insert(available_.begin(), {kWords, lt("Laycue.Layout.Words").toStdString(), QString()});
 	const bool haveSlides =
 		std::any_of(available_.begin(), available_.end(), [](const Choice &c) { return isSlides(c.uuid); });
 	if (!haveSlides && obs_source_get_display_name("laycue_slides"))
@@ -178,10 +201,27 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 	followSeg_->setAccessibleName(lt("Laycue.Layout.Follow"));
 	connect(followSeg_, &Segmented::changed, this, [this](int index) {
 		follow_ = index > 0 && index <= int(followParts_.size()) ? followParts_[size_t(index) - 1] : -1;
+		showWords();
 	});
 	followLayout->addWidget(followSeg_);
 	followLayout->addWidget(innerLabel(followBox_, lt("Laycue.Layout.FollowHint"), 11, 400, color::textTertiary));
 	body()->addWidget(followBox_);
+
+	// Verses and songs: over the picture, or in one of the parts.
+	wordsBox_ = new QWidget(this);
+	auto *wordsLayout = new QVBoxLayout(wordsBox_);
+	wordsLayout->setContentsMargins(size::shadowMargin, 0, size::shadowMargin, 0);
+	wordsLayout->setSpacing(size::gapSmall);
+	wordsLayout->addWidget(innerLabel(wordsBox_, lt("Laycue.Layout.WordsWhere"), 13, 600, color::cream));
+	wordsSeg_ = new Segmented(wordsBox_);
+	wordsSeg_->setAccessibleName(lt("Laycue.Layout.WordsWhere"));
+	connect(wordsSeg_, &Segmented::changed, this, [this](int index) {
+		words_ = index - 1;
+		wordsPicked_ = true;
+	});
+	wordsLayout->addWidget(wordsSeg_);
+	wordsLayout->addWidget(innerLabel(wordsBox_, lt("Laycue.Layout.WordsHint"), 11, 400, color::textTertiary));
+	body()->addWidget(wordsBox_);
 
 	// 3. How it fits and what it's called.
 	auto *card = new Surface(1, this);
@@ -266,8 +306,13 @@ NewLayoutPage::NewLayoutPage(App &app, int initialTemplate, const Layout *existi
 		splitFor_ = template_;
 		split_ = existing_.split > 0 ? existing_.split : defaultSplit(layoutTemplates()[template_]);
 		chosen_.resize(layoutTemplates()[template_].shapes.size());
-		for (size_t i = 0; i < chosen_.size() && i < existing_.sources.size(); ++i)
+		for (size_t i = 0; i < chosen_.size() && i < existing_.sources.size(); ++i) {
 			chosen_[i] = {existing_.sources[i].uuid, existing_.sources[i].name, QString()};
+			if (!existing_.wordsUuid.empty() && chosen_[i].uuid == existing_.wordsUuid)
+				chosen_[i] = {kWords, lt("Laycue.Layout.Words").toStdString(), QString()};
+		}
+		words_ = existing_.words;
+		wordsPicked_ = true;
 		fitSeg_->setCurrent(existing_.fit == FitMode::Whole ? 1 : 0);
 		follow_ = existing_.follow;
 		nameEdited_ = true;
@@ -320,7 +365,33 @@ void NewLayoutPage::selectTemplate(int index)
 	rebuildSlotRows();
 	showSplit();
 	showFollow();
+	showWords();
 	updateCreate();
+}
+
+int NewLayoutPage::wordsSlot() const
+{
+	for (size_t i = 0; i < chosen_.size(); ++i) {
+		if (chosen_[i].uuid == kWords)
+			return int(i);
+	}
+	return -1;
+}
+
+void NewLayoutPage::showWords()
+{
+	const LayoutTemplate &shape = layoutTemplates()[template_];
+	const int usual = partForWords(shape, follow_);
+	wordsBox_->setVisible(usual >= 0 && wordsSlot() < 0 && obs_source_get_display_name(slides::kWordsId));
+	if (!wordsPicked_)
+		words_ = usual;
+	if (usual < 0)
+		words_ = -1;
+	QStringList names{lt("Laycue.Layout.WordsLower")};
+	for (const SlotShape &part : shape.shapes)
+		names << lt(part.nameKey);
+	wordsSeg_->setItems(names);
+	wordsSeg_->setCurrent(std::clamp(words_, -1, int(shape.shapes.size()) - 1) + 1);
 }
 
 void NewLayoutPage::showFollow()
@@ -445,7 +516,12 @@ void NewLayoutPage::chooseFor(int slot, QAbstractButton *anchor)
 				chosen_[slot] = available_[i];
 		}
 	}
+	for (int i = 0; i < int(chosen_.size()); ++i) {
+		if (i != slot && chosen_[slot].uuid == kWords && chosen_[i].uuid == kWords)
+			chosen_[i] = Choice(); // one part is enough for them
+	}
 	rebuildSlotRows();
+	showWords();
 	updateCreate();
 }
 
@@ -517,6 +593,17 @@ void NewLayoutPage::create()
 		layout.backgroundUuid = existing_.backgroundUuid;
 		layout.frameUuid = existing_.frameUuid;
 		layout.framePath = existing_.framePath;
+		layout.wordsUuid = existing_.wordsUuid;
+	}
+	layout.words = wordsSlot() >= 0 ? wordsSlot() : words_;
+	OBSSourceAutoRelease words; // held until the layout's scene has it
+	if (layout.words < 0) {
+		layout.wordsUuid.clear();
+	} else if (wordsSlot() >= 0 && layout.wordsUuid.empty()) {
+		words = obs_source_create(slides::kWordsId, freeSourceName("Laycue words · " + layout.name).c_str(),
+					  nullptr, nullptr);
+		slides::fillPart(words, packs::currentLook().scripture);
+		layout.wordsUuid = str(words ? obs_source_get_uuid(words) : nullptr);
 	}
 	layout.split = hasSplit(shape) && split_ != defaultSplit(shape) ? split_ : 0;
 	layout.templateId = shape.id;
@@ -528,7 +615,7 @@ void NewLayoutPage::create()
 			slides = obs_source_create("laycue_slides", freeSourceName(c.name).c_str(), nullptr, nullptr);
 			c.uuid = str(slides ? obs_source_get_uuid(slides) : nullptr);
 		}
-		layout.sources.push_back({c.uuid, c.name});
+		layout.sources.push_back({c.uuid == kWords ? layout.wordsUuid : c.uuid, c.name});
 	}
 
 	const int kind = backgroundSeg_->current();

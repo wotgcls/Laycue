@@ -249,3 +249,23 @@ TEST_CASE("slides: textures, tab words and badges are kept in range")
 	CHECK_EQ(s.direction, 0);
 	CHECK(s.label.size() <= size_t(kMaxLabel));
 }
+
+TEST_CASE("slides: a verse in a part of a split screen keeps its colours and always has a background")
+{
+	using namespace laycue::slides;
+	SlideStyle s;
+	s.layout = int(Layout::Tab);
+	s.fill = int(Fill::None);
+	s.accent = 0x123456;
+	s.decor = int(Decor::Dove);
+	const SlideStyle part = partStyle(s);
+	CHECK_EQ(part.layout, int(Layout::FullScreen));
+	CHECK_EQ(part.fill, int(Fill::Gradient));
+	CHECK_EQ(part.decor, int(Decor::None));
+	CHECK(part.accent == s.accent);
+	s.fill = int(Fill::Picture);
+	s.picture = "theme.png";
+	s.sizePercent = kMaxSize;
+	CHECK_EQ(partStyle(s).fill, int(Fill::Picture));
+	CHECK_EQ(partStyle(s).sizePercent, kMaxSize);
+}

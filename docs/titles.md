@@ -74,11 +74,15 @@ Many templates keep moving after they have come in: a light that passes, a soft 
 
 ## Logo animations
 
-Eleven templates in the Live category animate a logo picture on a repeat: Silver Sweep (silver edges and a bright core, so it
-shows on white logos too), Spin, Glow Pulse, Float, Flip, Ripple, Hop, Wipe Reveal, Orbit, Water Shimmer, Glass Cube and Glass Disc (the logo
-ripples slightly like water), **Glass Cube** and **Glass Disc** (the logo floats inside a transparent cube or round glass coin that turns once every few seconds, then rests facing you). **Logo + Wordmark Slide** works with a logo that has two parts: choose the picture, press
-*Set logo parts...*, drag the line to where the mark ends and the wordmark begins (side by side or stacked, mark first or
-second). The wordmark then slides away behind the mark and slides back out. Until the parts are set, the logo stays still.
+Five templates in the Live category show a logo the way TV channels do. The logo is at rest most of the time:
+
+- **Logo Still**: no movement.
+- **Logo Light Swipe**: a light crosses it every 8 seconds. It has a soft dark edge, so it shows on a white logo too.
+- **Logo Slow Turn**: it turns once every 14 seconds. Words never show backwards.
+- **Logo Wipe On**: it wipes on, then stays.
+- **Logo and Name**: for a logo with two parts. Choose the picture, press *Set logo parts...* and drag the line to where the mark ends and the name begins. The name slides out from behind the mark.
+
+The older ones (pulse, float, flip, ripple, hop, orbit, water, glass) are gone. A saved title that used one shows Light Swipe or Slow Turn instead. The timing is in `common/src/motion/logo-motion.hpp`, shared with the logo in Laycue Slides.
 
 ## Custom templates
 A custom template stores only the fields the operator changed (colours, size, position, hold time) over a base

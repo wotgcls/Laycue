@@ -10,6 +10,7 @@
 #include <util/platform.h>
 
 #include <QImage>
+#include <QPainter>
 
 #include <algorithm>
 #include <cmath>
@@ -34,6 +35,8 @@ struct ClockSource {
 	Level lastLevel = Level::Normal;
 	int lastFraction = -1;
 	bool dirty = true;
+	double doneAt = 0.0;     // when the time was up (0: it is not)
+	double seen = 1.0;       // 0 once "Service is live" has had its time
 	std::vector<Box> others; // logos and such in the scene on air: the timer steps aside for them
 
 	QImage image;
@@ -231,10 +234,21 @@ void tick(void *data, float)
 		if (reading.overtime)
 			text = "+" + text;
 		const QString shown = QString::fromStdString(text);
+		// The message has its moment and then leaves by itself: the service is on.
+		const bool message = reading.finished && s->settings.atEnd == int(AtEnd::Message) &&
+				     !s->settings.endText.empty();
+		const double now = steadySeconds();
+		if (!message)
+			s->doneAt = 0.0;
+		else if (s->doneAt <= 0.0)
+			s->doneAt = now;
+		const double seen = message ? messageOpacity(now - s->doneAt) : 1.0;
+		const bool fading = seen != s->seen;
+		s->seen = seen;
 		const int fraction = int(reading.fraction * 360.0); // the ring or bar moves in 360 small steps
 		const bool ringLike = s->settings.design == int(Design::Ring) ||
 				      s->settings.design == int(Design::ProgressBar);
-		if (!s->dirty && shown == s->lastText && reading.level == s->lastLevel &&
+		if (!s->dirty && !fading && shown == s->lastText && reading.level == s->lastLevel &&
 		    (!ringLike || fraction == s->lastFraction))
 			return;
 
@@ -261,6 +275,11 @@ void tick(void *data, float)
 		Rendered rendered = renderClock(*g_fonts, r);
 		if (rendered.image.isNull())
 			return;
+		if (seen < 1.0) {
+			QPainter p(&rendered.image);
+			p.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+			p.fillRect(rendered.image.rect(), QColor::fromRgbF(0, 0, 0, float(seen)));
+		}
 		s->image = rendered.image.convertToFormat(QImage::Format_RGBA8888); // OBS draws straight alpha
 		s->imageX = rendered.x;
 		s->imageY = rendered.y;

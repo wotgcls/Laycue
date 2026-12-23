@@ -51,6 +51,8 @@ private:
 	void moveSlot(int from, int to);
 	void showSplit();
 	void showFollow();
+	void showWords();
+	int wordsSlot() const; // the part that is only for verses and songs, or -1
 	void chooseBackground();
 	void showBackground();
 	void create();
@@ -63,6 +65,10 @@ private:
 	Segmented *followSeg_ = nullptr;
 	std::vector<int> followParts_; // the part each choice after "Off" stands for
 	int follow_ = -1;
+	QWidget *wordsBox_ = nullptr;
+	Segmented *wordsSeg_ = nullptr; // where verses and songs go: a lower third, or one of the parts
+	int words_ = -1;
+	bool wordsPicked_ = false;
 	Segmented *fitSeg_ = nullptr;
 	QLineEdit *nameEdit_ = nullptr;
 	QLabel *shapeLabel_ = nullptr;

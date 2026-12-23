@@ -76,4 +76,8 @@ std::vector<RectF> arrangeParts(const LayoutTemplate &layout, double canvasWidth
 // there is nothing there. In steps of 8 px, so a small change does not move everything.
 Room topRoomFor(const std::vector<RectF> &spots, double canvasHeight, double gap);
 
+// The part of a two-part split where verses and songs go by default: beside the speaker, never over them. -1 when the
+// shape has no such part (one picture, a small picture in a corner, a grid).
+int partForWords(const LayoutTemplate &layout, int follow);
+
 } // namespace laycue

@@ -47,7 +47,7 @@ says so if that time has already passed today (then it counts to tomorrow). It s
 
 ## When the time is up
 
-The caption and the digits make way for a message: **Service is live**. Change the words in the panel under the caption.
+The caption and the digits make way for a message: **Service is live**. It stays for 15 seconds and then leaves by itself, because the service is on. Press **Start** or **Reset** to bring the timer back. Change the words in the panel under the caption.
 Under **Look**, *When the time is up* also offers **Count on** (`+00:12`, for a speaker who runs over) and **Stop at 0**.
 Laycue does not start the stream by itself; that stays with the operator.
 

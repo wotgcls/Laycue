@@ -17,6 +17,8 @@ struct SlideRequest {
 	QImage picture; // the loaded style.picture, when the fill is Picture
 	int canvasWidth = 1920;
 	int canvasHeight = 1080;
+	bool part = false;           // it fills one part of a split screen, so the reference is drawn larger
+	bool backgroundOnly = false; // a full-screen slide before its words come
 };
 
 // Registers the bundled fonts (Outfit, Barlow, Barlow Condensed, Libre Baskerville, Bebas Neue: the plugin's data/fonts)

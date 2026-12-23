@@ -281,6 +281,15 @@ void sanitize(Library &lib)
 	}
 	lib.customs = std::move(kept);
 
+	lib.selected = currentTemplateId(lib.selected);
+	for (Overrides &o : lib.customs)
+		o.baseId = currentTemplateId(o.baseId);
+	for (QueueItem &q : lib.queue)
+		q.styleId = currentTemplateId(q.styleId);
+	for (auto &[name, items] : lib.services) {
+		for (QueueItem &q : items)
+			q.styleId = currentTemplateId(q.styleId);
+	}
 	const auto valid = [&](const std::string &id) {
 		return isCustomId(id) ? findCustom(lib, customNameOf(id)) != nullptr : findTemplate(id) != nullptr;
 	};

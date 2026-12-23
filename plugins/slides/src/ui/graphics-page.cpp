@@ -1,6 +1,7 @@
 #include "ui/graphics-page.hpp"
 
 #include "core/graphic-place.hpp"
+#include "motion/logo-motion.hpp"
 #include "obs/service-graphics.hpp"
 #include "ui/controls.hpp"
 #include "ui/pages/helpers.hpp"
@@ -27,6 +28,9 @@ constexpr const char *kPlaces[] = {"Laycue.Present.PlaceFull", "Laycue.Present.P
 				   "Laycue.Present.PlaceTopRight", "Laycue.Present.PlaceBottomLeft",
 				   "Laycue.Present.PlaceBottomRight"};
 constexpr const char *kSizes[] = {"Laycue.Present.SizeSmall", "Laycue.Present.SizeMedium", "Laycue.Present.SizeLarge"};
+
+constexpr const char *kMotions[] = {"Laycue.Present.MotionStill", "Laycue.Present.MotionSwipe",
+				    "Laycue.Present.MotionTurn"};
 
 // A small picture of the canvas with the graphic where it will sit.
 class PlacePicture : public QWidget {
@@ -139,12 +143,13 @@ void GraphicsPage::refresh()
 	const std::vector<Graphic> list = graphics();
 	QString shape = QStringLiteral("|");
 	for (const Graphic &g : list)
-		shape += QStringLiteral("%1/%2/%3/%4/%5/%6|")
+		shape += QStringLiteral("%1/%2/%3/%4/%5/%6/%7|")
 				 .arg(QString::fromStdString(g.source), QString::fromStdString(g.file))
 				 .arg(g.place)
 				 .arg(g.size)
 				 .arg(g.everywhere)
-				 .arg(g.on);
+				 .arg(g.on)
+				 .arg(g.motion);
 	if (shape == shape_)
 		return;
 	shape_ = shape;
@@ -206,6 +211,27 @@ void GraphicsPage::addCard(const Graphic &g)
 		refresh();
 	});
 	row->addWidget(place);
+	if (!g.moving) {
+		const int count = int(motion::LogoMotion::Count);
+		auto *move = button(card, lt(kMotions[std::clamp(g.motion, 0, count - 1)]), "laycueSecondary");
+		move->setToolTip(lt("Laycue.Present.Motion"));
+		connect(move, &QAbstractButton::clicked, this, [this, g, move, count]() {
+			QMenu menu(this);
+			for (int i = 0; i < count; ++i) {
+				if (i == int(motion::LogoMotion::Turn) && g.place == int(Place::FullFrame))
+					continue; // a whole screen does not turn
+				QAction *a = menu.addAction(lt(kMotions[i]));
+				a->setData(i);
+				a->setCheckable(true);
+				a->setChecked(i == g.motion);
+			}
+			if (const QAction *picked = menu.exec(move->mapToGlobal(QPoint(0, move->height())))) {
+				setGraphicMotion(g.source, picked->data().toInt());
+				refresh();
+			}
+		});
+		row->addWidget(move);
+	}
 	row->addStretch(1);
 	auto *remove = button(card, lt("Laycue.Present.Remove"), "laycueLink");
 	connect(remove, &QAbstractButton::clicked, this, [this, source]() {

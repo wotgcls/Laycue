@@ -15,14 +15,19 @@ struct Graphic {
 	int size = 1;  // GraphicSize
 	bool everywhere = false;
 	bool on = false;
-	bool moving = false;
+	bool moving = false; // a video: it has its own movement
+	int motion = 0;      // motion::LogoMotion
 };
 
 std::vector<Graphic> graphics();
 
 // Makes the source and puts it, showing, in the live scene (and in every scene when `everywhere`). Returns its name,
 // or "" when OBS could not make it or there is no scene.
+// A logo starts with a light that passes over it now and then; a picture for the whole screen (the service theme) starts
+// still.
 std::string addGraphic(const std::string &file, const std::string &name, int place, bool everywhere);
+
+void setGraphicMotion(const std::string &source, int motion);
 
 // True once OBS has read a moving graphic that was drawn to cover the screen.
 bool coversScreen(const std::string &source);

@@ -6,6 +6,8 @@ laycue_add_plugin(
     src/core/deck.hpp
     src/core/graphic-place.cpp
     src/core/graphic-place.hpp
+    src/obs/logo-motion-filter.cpp
+    src/obs/logo-motion-filter.hpp
     src/obs/picture-source.cpp
     src/obs/picture-source.hpp
     src/obs/service-graphics.cpp

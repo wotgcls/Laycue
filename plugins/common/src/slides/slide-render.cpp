@@ -1829,7 +1829,7 @@ QImage renderSlide(const SlideRequest &r)
 	const int W = std::max(16, r.canvasWidth), H = std::max(16, r.canvasHeight);
 	QImage image(W, H, QImage::Format_ARGB32_Premultiplied);
 	image.fill(Qt::transparent);
-	if (r.text.trimmed().isEmpty() && r.caption.trimmed().isEmpty())
+	if (!r.backgroundOnly && r.text.trimmed().isEmpty() && r.caption.trimmed().isEmpty())
 		return image;
 	SlideStyle s = r.style;
 	sanitize(s);
@@ -1852,8 +1852,10 @@ QImage renderSlide(const SlideRequest &r)
 	switch (Layout(s.layout)) {
 	case Layout::FullScreen: {
 		paintFill(p, g.area, QPainterPath(), s, r.picture);
+		if (r.backgroundOnly)
+			break;
 		drawText(p, g.text, text, words, textColour, k, bare, s.align);
-		drawCaption(p, g.caption, r.caption, 50 * k, accent, captionAlign(s.align), k, bare);
+		drawCaption(p, g.caption, r.caption, (r.part ? 68 : 50) * k, accent, captionAlign(s.align), k, bare);
 		break;
 	}
 	case Layout::Card: {

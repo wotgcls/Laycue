@@ -261,4 +261,11 @@ Room topRoomFor(const std::vector<RectF> &spots, double canvasHeight, double gap
 	return room;
 }
 
+int partForWords(const LayoutTemplate &layout, int follow)
+{
+	if (layout.shapes.size() != 2 || std::string(layout.id) == "picture-in-picture")
+		return -1;
+	return follow == 1 ? 0 : 1;
+}
+
 } // namespace laycue

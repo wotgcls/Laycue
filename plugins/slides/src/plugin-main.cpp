@@ -17,6 +17,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
 #include "hotkey-set.hpp"
+#include "obs/logo-motion-filter.hpp"
 #include "obs/picture-source.hpp"
 #include "obs/service-graphics.hpp"
 #include "ui/laycue-menu.hpp"
@@ -56,6 +57,7 @@ void frontendEvent(enum obs_frontend_event event, void *)
 bool obs_module_load(void)
 {
 	laycue::present::registerPictureSource();
+	laycue::present::registerLogoMotion();
 	obs_log(LOG_INFO, "Laycue Slides %s loaded", PLUGIN_VERSION);
 	try {
 		auto *mainWindow = static_cast<QMainWindow *>(obs_frontend_get_main_window());
@@ -96,4 +98,5 @@ void obs_module_unload(void)
 	obs_frontend_remove_event_callback(frontendEvent, nullptr);
 	laycue::present::setPanelReveal(nullptr);
 	g_hotkeys.reset();
+	laycue::present::freeLogoMotion();
 }

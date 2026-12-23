@@ -1,6 +1,8 @@
 #include "obs/service-graphics.hpp"
 
 #include "core/graphic-place.hpp"
+#include "motion/logo-motion.hpp"
+#include "obs/logo-motion-filter.hpp"
 #include "obs/scene-presence.hpp"
 
 #include <obs-frontend-api.h>
@@ -20,6 +22,7 @@ constexpr const char *kPlace = "laycue_graphic_place";
 constexpr const char *kSize = "laycue_graphic_size";
 constexpr const char *kEverywhere = "laycue_graphic_everywhere";
 constexpr const char *kOn = "laycue_graphic_on";
+constexpr const char *kMotionFilter = "Laycue logo animation";
 
 std::string str(const char *s)
 {
@@ -96,7 +99,11 @@ void applyPlace(obs_sceneitem_t *item, int place, int size)
 bool isWords(obs_source_t *source)
 {
 	const std::string id = str(obs_source_get_unversioned_id(source));
-	return id.compare(0, 7, "laycue_") == 0 && id != "laycue_slides";
+	for (const char *words : {"laycue_scripture", "laycue_lyrics", "laycue_title", "laycue_clock"}) {
+		if (id == words)
+			return true;
+	}
+	return false; // not the slides, a background or the words of a split screen: a logo goes over those
 }
 
 void tuck(obs_scene_t *scene, obs_sceneitem_t *item, bool underGraphics)
@@ -126,6 +133,30 @@ void tuck(obs_scene_t *scene, obs_sceneitem_t *item, bool underGraphics)
 		obs_sceneitem_set_order(item, OBS_ORDER_MOVE_TOP);
 }
 
+// A logo under a layout's moving background can't be seen: it comes up to its usual place.
+void liftOverBackground(obs_scene_t *scene, const std::string &name)
+{
+	struct Search {
+		std::string name;
+		obs_sceneitem_t *item = nullptr;
+		bool under = false;
+	} search{name};
+	obs_scene_enum_items( // bottom to top
+		scene,
+		[](obs_scene_t *, obs_sceneitem_t *item, void *param) {
+			auto *s = static_cast<Search *>(param);
+			obs_source_t *source = obs_sceneitem_get_source(item);
+			if (str(obs_source_get_name(source)) == s->name)
+				s->item = item;
+			else if (s->item && str(obs_source_get_unversioned_id(source)) == "laycue_moving_backdrop")
+				s->under = true;
+			return true;
+		},
+		&search);
+	if (search.item && search.under)
+		tuck(scene, search.item, false);
+}
+
 void putIn(obs_scene_t *scene, obs_source_t *source, const Graphic &g)
 {
 	if (obs_scene_find_source(scene, g.source.c_str()))
@@ -136,6 +167,40 @@ void putIn(obs_scene_t *scene, obs_source_t *source, const Graphic &g)
 	obs_sceneitem_set_visible(item, g.on);
 	applyPlace(item, g.place, g.size);
 	tuck(scene, item, false);
+}
+
+// The filter Laycue put on the graphic, or null.
+OBSSourceAutoRelease motionFilter(obs_source_t *source)
+{
+	obs_source_t *found = nullptr;
+	obs_source_enum_filters(
+		source,
+		[](obs_source_t *, obs_source_t *filter, void *param) {
+			auto **out = static_cast<obs_source_t **>(param);
+			if (!*out && str(obs_source_get_id(filter)) == kLogoMotionId)
+				*out = obs_source_get_ref(filter);
+		},
+		&found);
+	return OBSSourceAutoRelease(found);
+}
+
+void applyMotion(obs_source_t *source, int motion)
+{
+	OBSSourceAutoRelease filter = motionFilter(source);
+	if (motion <= 0 || motion >= int(motion::LogoMotion::Count)) {
+		if (filter)
+			obs_source_filter_remove(source, filter);
+		return;
+	}
+	OBSDataAutoRelease settings = obs_data_create();
+	obs_data_set_int(settings, kLogoMotionKey, motion);
+	if (filter) {
+		obs_source_update(filter, settings);
+		return;
+	}
+	OBSSourceAutoRelease made = obs_source_create(kLogoMotionId, kMotionFilter, settings, nullptr);
+	if (made)
+		obs_source_filter_add(source, made);
 }
 
 Graphic read(obs_source_t *source)
@@ -152,6 +217,11 @@ Graphic read(obs_source_t *source)
 	if (g.file.empty()) {
 		g.file = str(obs_data_get_string(settings, "local_file"));
 		g.moving = true;
+	}
+	OBSSourceAutoRelease filter = motionFilter(source);
+	if (filter) {
+		OBSDataAutoRelease motion = obs_source_get_settings(filter);
+		g.motion = int(obs_data_get_int(motion, kLogoMotionKey));
 	}
 	return g;
 }
@@ -223,12 +293,21 @@ std::string addGraphic(const std::string &file, const std::string &name, int pla
 	obs_data_set_int(data, kSize, int(GraphicSize::Medium));
 	obs_data_set_bool(data, kEverywhere, everywhere);
 	obs_data_set_bool(data, kOn, true);
+	if (!moving && place != int(Place::FullFrame))
+		applyMotion(source, int(motion::LogoMotion::Swipe));
 	const Graphic g = read(source);
 	if (!putInLive(source, g))
 		return std::string();
 	if (everywhere)
 		spread(source, g);
 	return free;
+}
+
+void setGraphicMotion(const std::string &name, int motion)
+{
+	OBSSourceAutoRelease source = obs_get_source_by_name(name.c_str());
+	if (source && marked(source))
+		applyMotion(source, motion);
 }
 
 bool coversScreen(const std::string &name)
@@ -247,6 +326,8 @@ void setGraphicOn(const std::string &name, bool on)
 	eachScene([&](obs_scene_t *scene, obs_source_t *) {
 		if (obs_sceneitem_t *item = obs_scene_find_source(scene, name.c_str()))
 			obs_sceneitem_set_visible(item, on);
+		if (on)
+			liftOverBackground(scene, name);
 	});
 	if (on)
 		putInLive(source, read(source)); // switching it on always shows it where you are
@@ -260,6 +341,8 @@ void placeGraphic(const std::string &name, int place, int size)
 	OBSDataAutoRelease data = obs_source_get_private_settings(source);
 	obs_data_set_int(data, kPlace, place);
 	obs_data_set_int(data, kSize, size);
+	if (place == int(Place::FullFrame) && read(source).motion == int(motion::LogoMotion::Turn))
+		applyMotion(source, int(motion::LogoMotion::Swipe)); // a whole screen does not turn
 	eachScene([&](obs_scene_t *scene, obs_source_t *) {
 		if (obs_sceneitem_t *item = obs_scene_find_source(scene, name.c_str()))
 			applyPlace(item, place, size);

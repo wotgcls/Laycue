@@ -139,6 +139,10 @@ void sanitize(SlideStyle &style);
 // The background part of a style (fill, colours, picture), for "use the Scripture background" in Lyrics.
 void copyBackground(const SlideStyle &from, SlideStyle &to);
 
+// The look of a verse or a song that fills one part of a split screen: the same colours, picture and typeface, with the
+// words large over the whole part. It always has a background.
+SlideStyle partStyle(const SlideStyle &style);
+
 // What moves on this slide: the operator's choice, or what suits its texture (falling snow, glinting gold...).
 motion::Life lifeOf(const SlideStyle &style);
 

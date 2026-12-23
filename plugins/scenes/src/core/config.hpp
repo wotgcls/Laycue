@@ -67,6 +67,8 @@ struct Layout {
 	std::vector<SlotSource> sources; // one per slot of the template, in order; uuid empty = empty slot
 	int split = 0;   // first part's share in percent for a two-part split; 0 = the template's own proportion
 	int follow = -1; // the part whose camera keeps the speaker in the middle; -1 = none
+	int words = -1;  // the part that verses and songs fill while they show; -1 = they come as their own lower third
+	std::string wordsUuid; // the source that does it (it can be a slot of its own, or lie over one)
 	// An optional background picture. With one, each slot gets a gold or silver frame picked to suit it.
 	Backdrop backdrop = Backdrop::Picture;
 	bool animated = false;       // the background moves slowly
