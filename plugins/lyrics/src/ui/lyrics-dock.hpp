@@ -72,6 +72,8 @@ private:
 	void step(int direction);
 	void push();
 	void rebuildResults();
+	void fillResults();
+	void shareRoom(); // between the results and the open song's lines
 	void rebuildSlides();
 	void updateStatus();
 	void edit(bool newSong);
@@ -79,7 +81,9 @@ private:
 	void deleteSong();
 	void importSong();
 	void searchOnline();
-	void addWebRow(const QString &query);  // Google, Genius, Musixmatch, AZLyrics in the browser, then Paste
+	void addWebRow(const QString &query); // any song on the web: open the browser, then pick up the copied words
+	void openWeb(const QString &title, const QString &address);
+	void checkCopied();                    // while waiting: have a song's words been copied?
 	void pasteWords(const QString &title); // a new song from the words on the clipboard
 	void addOnline(size_t index);
 	void addFound(const OnlineSong &found);
@@ -103,6 +107,10 @@ private:
 	bool onlineBusy_ = false;
 	QString onlineError_;
 	std::vector<OnlineSong> onlineResults_;
+	// The clipboard is looked at only after the operator opened a lyrics page from here, for ten minutes at most.
+	QString webTitle_;  // the song being looked for; empty when not waiting
+	QString webBefore_; // what was on the clipboard then
+	QTimer webTimer_;
 
 	QStackedWidget *stack_ = nullptr;
 	QLabel *status_ = nullptr;

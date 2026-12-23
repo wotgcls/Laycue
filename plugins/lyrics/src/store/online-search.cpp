@@ -110,30 +110,75 @@ void OnlineSearch::search(const QString &query)
 		emit failed(query, QStringLiteral("secure"));
 		return;
 	}
-	get(QUrl(QString::fromStdString(onlineSearchUrl(query.toStdString()))), searchReply_,
-	    [this, query](bool ok, const QByteArray &body, const QString &error) {
-		    if (query != query_)
-			    return;
-		    std::vector<OnlineSong> songs = ok ? parseLrclib(body) : std::vector<OnlineSong>();
-		    // Always ask lyrics.ovh too: it lists more songs (their words come when one is picked).
-		    const QString firstError = ok ? QString() : error;
-		    get(QUrl(QString::fromStdString(ovhSuggestUrl(query.toStdString()))), searchReply_,
-			[this, query, songs, firstError](bool ok2, const QByteArray &body2,
-							 const QString &error2) mutable {
-				if (query != query_)
-					return;
-				if (ok2) {
-					for (const OnlineSong &s : parseOvhSuggest(body2))
-						songs.push_back(s);
-				}
-				if (songs.empty() && !firstError.isEmpty() && !ok2) {
-					emit failed(query, firstError);
-					return;
-				}
-				(void)error2;
-				emit found(query, listResults(songs));
-			});
-	    });
+	const std::string typed = query.toStdString();
+	std::vector<std::string> urls = searchUrls(typed);
+	if (urls.size() >= kMostAtOnce)
+		urls.resize(kMostAtOnce - 1);
+	urls.push_back(ovhSuggestUrl(typed)); // it lists more songs; their words come when one is picked
+	askAll(urls, [this, query, typed](const std::vector<OnlineSong> &songs, bool answered, const QString &error) {
+		if (!songs.empty()) {
+			emit found(query, mergeResults(typed, songs));
+			return;
+		}
+		if (!answered) {
+			emit failed(query, error);
+			return;
+		}
+		// Nothing at all: a word may be spelled wrong or one too many. Shorter forms, closest first.
+		std::vector<std::string> looser;
+		for (const std::string &q : looserQueries(typed)) {
+			looser.push_back(onlineSearchUrl(q));
+			looser.push_back(ovhSuggestUrl(q));
+		}
+		if (looser.empty()) {
+			emit found(query, {});
+			return;
+		}
+		if (looser.size() > kMostAtOnce)
+			looser.resize(kMostAtOnce);
+		askAll(looser, [this, query, typed](const std::vector<OnlineSong> &more, bool, const QString &) {
+			emit found(query, mergeResults(typed, more));
+		});
+	});
+}
+
+void OnlineSearch::askAll(const std::vector<std::string> &urls,
+			  std::function<void(const std::vector<OnlineSong> &, bool, const QString &)> done)
+{
+	struct Round {
+		size_t waiting = 0;
+		bool answered = false;
+		QString error;
+		std::vector<std::vector<OnlineSong>> songs;
+	};
+	auto round = std::make_shared<Round>();
+	round->waiting = std::min(urls.size(), kMostAtOnce);
+	round->songs.resize(round->waiting);
+	for (QPointer<net::Reply> &slot : searchReplies_) { // a new search replaces one still running
+		if (slot) {
+			slot->abort();
+			slot->deleteLater();
+			slot.clear();
+		}
+	}
+	for (size_t i = 0; i < round->songs.size(); ++i) {
+		const bool ovh = urls[i].find("lyrics.ovh") != std::string::npos;
+		get(QUrl(QString::fromStdString(urls[i])), searchReplies_[i],
+		    [round, i, ovh, done](bool ok, const QByteArray &body, const QString &error) {
+			    if (ok) {
+				    round->answered = true;
+				    round->songs[i] = ovh ? parseOvhSuggest(body) : parseLrclib(body);
+			    } else if (round->error.isEmpty()) {
+				    round->error = error;
+			    }
+			    if (--round->waiting > 0)
+				    return;
+			    std::vector<OnlineSong> all;
+			    for (const std::vector<OnlineSong> &songs : round->songs)
+				    all.insert(all.end(), songs.begin(), songs.end());
+			    done(all, round->answered, round->error);
+		    });
+	}
 }
 
 void OnlineSearch::fetchWords(const OnlineSong &song)
@@ -181,7 +226,9 @@ void OnlineSearch::tryWords(const OnlineSong &song, std::vector<WordsTry> tries,
 			    }
 		    } else if (ok) {
 			    for (const OnlineSong &candidate : parseLrclib(body)) {
-				    if (songFromOnline(candidate).sections.empty())
+				    // A search can answer with another song: only the same title will do.
+				    if (!sameTitle(candidate.title, song.title) ||
+					songFromOnline(candidate).sections.empty())
 					    continue;
 				    OnlineSong withWords = candidate;
 				    withWords.title = song.title;

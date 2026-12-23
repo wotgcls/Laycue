@@ -10,6 +10,7 @@
 #include <QString>
 #include <QUrl>
 
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -51,8 +52,14 @@ private:
 	};
 	void tryWords(const OnlineSong &song, std::vector<WordsTry> tries, size_t index, const QString &reason);
 
+	// Asks every address at once; runs `done` with everything they answered when the last one is in. A site that
+	// doesn't answer costs nothing but its own songs.
+	void askAll(const std::vector<std::string> &urls,
+		    std::function<void(const std::vector<OnlineSong> &, bool, const QString &)> done);
+
+	static constexpr size_t kMostAtOnce = 6;
 	net::Http *http_ = nullptr;
-	QPointer<net::Reply> searchReply_;
+	std::array<QPointer<net::Reply>, kMostAtOnce> searchReplies_;
 	QPointer<net::Reply> wordsReply_;
 	QString query_;
 };

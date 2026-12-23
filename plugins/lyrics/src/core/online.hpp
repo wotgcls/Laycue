@@ -52,4 +52,25 @@ std::string cleanSongTitle(const std::string &title);
 // the other source when it is picked.
 std::vector<OnlineSong> listResults(const std::vector<OnlineSong> &all);
 
+// The ways of asking for a song, best first, none twice: as typed, without filler words and marks ("lyrics", "song by",
+// "(live)"), and by title and singer when "by" or a dash says which is which.
+std::vector<std::string> searchUrls(const std::string &query);
+
+// When none of those found anything: shorter forms, for a word too many or one spelled wrong.
+std::vector<std::string> looserQueries(const std::string &query);
+
+// One list out of several answers: the same words only once, a listing without words only when no other has them, and
+// the closest to what was typed first.
+std::vector<OnlineSong> mergeResults(const std::string &query, const std::vector<OnlineSong> &all);
+
+// Do two titles name the same song? "Way Maker (Live)" and "way maker" do.
+bool sameTitle(const std::string &a, const std::string &b);
+
+// Words copied from a web page, without what the page adds: "You might also like", "12 Contributors", chords, adverts,
+// addresses.
+std::string cleanPastedWords(const std::string &text);
+
+// Could the clipboard hold a song's words? Several short lines, not an address or a paragraph.
+bool looksLikeLyrics(const std::string &text);
+
 } // namespace laycue::lyrics

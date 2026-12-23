@@ -198,6 +198,71 @@ TEST_CASE("lyrics: the second online source")
 	CHECK_EQ(listResults({listed}).size(), size_t(1));
 }
 
+TEST_CASE("lyrics: a search asks in several ways")
+{
+	const std::string base = "https://lrclib.net/api/search?";
+	std::vector<std::string> urls = searchUrls("Way Maker by Sinach lyrics");
+	CHECK_EQ(urls[0], base + "q=Way%20Maker%20by%20Sinach%20lyrics"); // always as typed first
+	CHECK_EQ(urls[1], base + "track_name=way%20maker&artist_name=sinach");
+	CHECK_EQ(urls[2], base + "q=way%20maker%20sinach");
+	CHECK_EQ(searchUrls("amazing grace").size(), size_t(2)); // nothing to tidy
+	CHECK_EQ(searchUrls("Sinach - Way Maker").size(), size_t(3));
+	CHECK_EQ(searchUrls("lyrics").size(), size_t(2)); // only filler words: kept
+	const std::vector<std::string> looser = looserQueries("excess luv mercy chinwo");
+	CHECK_EQ(looser[0], std::string("excess luv mercy"));
+	CHECK(looserQueries("oceans").empty());
+}
+
+TEST_CASE("lyrics: many answers make one good list")
+{
+	const auto song = [](const std::string &title, const std::string &artist, const std::string &words) {
+		OnlineSong s;
+		s.title = title;
+		s.artist = artist;
+		s.plainLyrics = words;
+		s.needsWords = words.empty();
+		return s;
+	};
+	const auto list =
+		mergeResults("way maker sinach", {
+							 song("Maker of the Way", "Someone", "a b"),
+							 song("Way Maker", "Leeland", "you are here"),
+							 song("Way Maker (Live)", "Sinach", ""), // listed only
+							 song("Way Maker", "Sinach", "You are here\nmoving"),
+							 song("Way Maker", "SINACH", "you are here, moving"),
+							 song("Way Maker (Live)", "Sinach", "you are here longer"),
+						 });
+	CHECK_EQ(list.size(), size_t(4));
+	CHECK_EQ(list[0].artist, std::string("Sinach"));
+	CHECK_EQ(list[0].plainLyrics, std::string("You are here\nmoving"));
+	CHECK_EQ(list[1].title, std::string("Way Maker (Live)")); // other words: a version of its own
+	CHECK_EQ(list[2].artist, std::string("Leeland"));
+	CHECK(sameTitle("Way Maker (Live)", "way maker"));
+	CHECK(!sameTitle("Way Maker", "Maker"));
+}
+
+TEST_CASE("lyrics: words copied from a web page lose what the page added")
+{
+	const std::string page = "214 Contributors\nWay Maker Lyrics\n\n[Verse 1]\r\n  You are here \r\nG   D/F#  Em7\n"
+				 "[G]Moving in our [D]midst\n\n\nYou might also like\n[Chorus]\nWay maker\n"
+				 "Miracle worker\n42Embed\nWriter(s): Someone\nhttps://example.com/x\n";
+	CHECK_EQ(cleanPastedWords(page), std::string("[Verse 1]\nYou are here\nMoving in our midst\n\n[Chorus]\n"
+						     "Way maker\nMiracle worker\n"));
+	const Song song = parseSongText("Way Maker", "", cleanPastedWords(page));
+	CHECK_EQ(song.sections.size(), size_t(2));
+	CHECK_EQ(song.sections[1].label, std::string("Chorus"));
+	CHECK_EQ(cleanPastedWords("A\nA mighty fortress\nBe still"), std::string("A\nA mighty fortress\nBe still\n"));
+
+	CHECK(looksLikeLyrics(page));
+	CHECK(!looksLikeLyrics("https://genius.com/x"));
+	CHECK(!looksLikeLyrics("way maker"));
+	CHECK(!looksLikeLyrics(
+		"One long paragraph that goes on and on about the history of the song and who wrote it and "
+		"when it was first sung in a church.\nAnother long paragraph of the very same kind, which "
+		"nobody would ever put on a screen.\nAnd one more, as long as those two were, about the "
+		"band.\nAnd a last one, about where to buy the record and how much the tickets cost there."));
+}
+
 TEST_CASE("lyrics: song titles lose the parts sites spell differently")
 {
 	CHECK_EQ(cleanSongTitle("Way Maker (Live) [feat. Someone]"), std::string("Way Maker"));

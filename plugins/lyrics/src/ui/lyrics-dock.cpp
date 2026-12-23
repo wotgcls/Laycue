@@ -27,10 +27,12 @@
 #include <obs-module.h>
 #include <plugin-support.h>
 
+#include <QApplication>
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -146,6 +148,15 @@ LyricsDock::LyricsDock(QWidget *parent) : QWidget(parent)
 	toast_->setAlignment(Qt::AlignCenter);
 	toast_->hide();
 
+	webTimer_.setSingleShot(true);
+	webTimer_.setInterval(10 * 60 * 1000);
+	connect(&webTimer_, &QTimer::timeout, this, [this]() {
+		webTitle_.clear();
+		rebuildResults();
+	});
+	connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &LyricsDock::checkCopied);
+	// macOS tells a program about the clipboard only when its window comes forward again.
+	connect(qApp, &QGuiApplication::applicationStateChanged, this, &LyricsDock::checkCopied);
 	online_ = new OnlineSearch(this);
 	connect(online_, &OnlineSearch::found, this,
 		[this](const QString &query, const std::vector<OnlineSong> &songs) {
@@ -249,6 +260,7 @@ QWidget *LyricsDock::buildMain()
 	slidesLayout_ = new QVBoxLayout(slidesBox);
 	slidesLayout_->setContentsMargins(0, 0, 4, 0);
 	slidesLayout_->setSpacing(4);
+	slidesLayout_->setAlignment(Qt::AlignTop); // a short song sits at the top
 	slidesScroll_ = new ShortScroll(150, stage);
 	slidesScroll_->setWidget(slidesBox);
 	slidesBox->setAutoFillBackground(false);
@@ -504,7 +516,26 @@ void LyricsDock::searched()
 	rebuildResults();
 }
 
+// Your songs are a short list above the open song's lines. While online results are up they take the lines' room, so
+// there is something to choose from; the arrows below still move through the song on screen.
+void LyricsDock::shareRoom()
+{
+	const QString typed = search_->text().trimmed();
+	const bool online = !typed.isEmpty() && typed == onlineQuery_;
+	const bool lines = !slides_.empty() && !online;
+	slidesScroll_->setVisible(lines);
+	songTitle_->setVisible(!online);
+	resultsScroll_->setMaximumHeight(lines ? 118 : QWIDGETSIZE_MAX);
+}
+
 void LyricsDock::rebuildResults()
+{
+	shareRoom();
+	fillResults();
+	resultsLayout_->addStretch(1); // few results sit at the top
+}
+
+void LyricsDock::fillResults()
 {
 	clear(resultsLayout_);
 	const std::string query = search_->text().toStdString();
@@ -572,49 +603,81 @@ void LyricsDock::rebuildResults()
 	addWebRow(typed);
 }
 
-// The big lyrics sites have no free way for a program to read their words, so they open in the browser: copy the
-// words there and press Paste, which makes a new song from them.
+// The big lyrics sites have no free way for a program to read their words, so they open in the browser. The words the
+// operator copies there open here as a new song.
 void LyricsDock::addWebRow(const QString &query)
 {
-	resultsLayout_->addWidget(innerLabel(resultsBox_, lt("Laycue.Lyrics.WebHint"), 10, 600, color::textTertiary));
-	auto *row = new QWidget(resultsBox_);
-	auto *h = new QHBoxLayout(row);
-	h->setContentsMargins(0, 0, 0, 0);
-	h->setSpacing(4);
+	const bool waiting = !webTitle_.isEmpty() && webTitle_ == query;
+	resultsLayout_->addWidget(innerLabel(resultsBox_,
+					     lt(waiting ? "Laycue.Lyrics.WebWaiting" : "Laycue.Lyrics.WebHint"), 12,
+					     600, waiting ? color::next : color::textTertiary));
 	const QByteArray words = QUrl::toPercentEncoding(query);
 	const QByteArray withLyrics = QUrl::toPercentEncoding(query + QStringLiteral(" lyrics"));
+	auto *find = button(resultsBox_, lt("Laycue.Lyrics.WebFind"), "laycuePrimary");
+	const QString google = QStringLiteral("https://www.google.com/search?q=") + QString::fromLatin1(withLyrics);
+	connect(find, &QAbstractButton::clicked, this, [this, query, google]() { openWeb(query, google); });
+	resultsLayout_->addWidget(find);
+	// Two by two, so they fit a narrow panel.
+	auto *row = new QWidget(resultsBox_);
+	auto *grid = new QGridLayout(row);
+	grid->setContentsMargins(0, 0, 0, 0);
+	grid->setSpacing(4);
 	const std::vector<std::pair<QString, QString>> sites = {
-		{QStringLiteral("Google"),
-		 QStringLiteral("https://www.google.com/search?q=") + QString::fromLatin1(withLyrics)},
 		{QStringLiteral("Genius"), QStringLiteral("https://genius.com/search?q=") + QString::fromLatin1(words)},
 		{QStringLiteral("Musixmatch"),
 		 QStringLiteral("https://www.musixmatch.com/search/") + QString::fromLatin1(words)},
 		{QStringLiteral("AZLyrics"),
 		 QStringLiteral("https://search.azlyrics.com/search.php?q=") + QString::fromLatin1(words)},
 	};
+	int place = 0;
 	for (const auto &site : sites) {
 		auto *open = button(row, site.first, "laycueSecondary");
 		const QString address = site.second;
-		connect(open, &QAbstractButton::clicked, this,
-			[address]() { QDesktopServices::openUrl(QUrl(address)); });
-		h->addWidget(open);
+		connect(open, &QAbstractButton::clicked, this, [this, query, address]() { openWeb(query, address); });
+		grid->addWidget(open, place / 2, place % 2);
+		++place;
 	}
-	resultsLayout_->addWidget(row);
-	auto *paste = button(resultsBox_, lt("Laycue.Lyrics.PasteWords"), "laycuePrimary");
+	auto *paste = button(row, lt("Laycue.Lyrics.PasteWords"), "laycueSecondary");
 	connect(paste, &QAbstractButton::clicked, this, [this, query]() { pasteWords(query); });
-	resultsLayout_->addWidget(paste);
+	grid->addWidget(paste, place / 2, place % 2);
+	resultsLayout_->addWidget(row);
+}
+
+void LyricsDock::openWeb(const QString &title, const QString &address)
+{
+	webTitle_ = title;
+	webBefore_ = QGuiApplication::clipboard()->text();
+	webTimer_.start();
+	QDesktopServices::openUrl(QUrl(address));
+	// The buttons are made again below, and one of them is what was clicked: let it finish first.
+	QTimer::singleShot(0, this, &LyricsDock::rebuildResults);
+}
+
+void LyricsDock::checkCopied()
+{
+	if (webTitle_.isEmpty() || stack_->currentIndex() != 0)
+		return; // not waiting, or a song is being edited
+	const QString words = QGuiApplication::clipboard()->text();
+	if (words == webBefore_ || !looksLikeLyrics(words.toStdString()))
+		return;
+	const QString title = webTitle_;
+	pasteWords(title);
+	toast(lt("Laycue.Lyrics.WebGot").arg(title));
 }
 
 void LyricsDock::pasteWords(const QString &title)
 {
-	const QString words = QGuiApplication::clipboard()->text().trimmed();
-	if (words.isEmpty()) {
+	const std::string words = cleanPastedWords(QGuiApplication::clipboard()->text().toStdString());
+	if (words.empty()) {
 		toast(lt("Laycue.Lyrics.PasteNothing"));
 		return;
 	}
+	webTitle_.clear();
+	webTimer_.stop();
 	edit(true);
 	editTitle_->setText(title);
-	editText_->setPlainText(words);
+	editText_->setPlainText(qs(words));
+	rebuildResults();
 }
 
 void LyricsDock::searchOnline()
@@ -622,6 +685,8 @@ void LyricsDock::searchOnline()
 	const QString query = search_->text().trimmed();
 	if (query.isEmpty())
 		return;
+	webTitle_.clear();
+	webTimer_.stop();
 	onlineQuery_ = query;
 	onlineBusy_ = true;
 	onlineError_.clear();
@@ -702,8 +767,7 @@ void LyricsDock::rebuildSlides()
 	QPointer<QWidget> current;
 	clear(slidesLayout_);
 	auto *parent = slidesLayout_->parentWidget();
-	slidesScroll_->setVisible(!slides_.empty());
-	resultsScroll_->setMaximumHeight(slides_.empty() ? QWIDGETSIZE_MAX : 118);
+	shareRoom();
 	if (slides_.empty()) {
 		songTitle_->setText(songIndex() < 0 ? lt("Laycue.Lyrics.PickASong") : songTitle_->text());
 		return;

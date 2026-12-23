@@ -27,19 +27,30 @@ more). Your library is kept in `songs.json` in OBS's plugin config folder.
 ## Searching online
 
 Type a song's name (adding the singer helps: "Excess Love Mercy Chinwo"). If it isn't in your songs, **Enter** (or
-**Search online for "…"**) asks LRCLIB (https://lrclib.net) and lyrics.ovh, two free lyrics sites, and lists
-everything they find. Tap a result and it is added to your songs and opened, ready to edit and show. After that it is
-in your library and works without the internet.
+**Search online for "..."**) asks LRCLIB (https://lrclib.net) and lyrics.ovh, two free lyrics sites. It asks in several
+ways at once: as typed, without words like "lyrics" and "live", and by title and singer when you type "Way Maker by
+Sinach". If nothing comes back it tries shorter forms, in case a word is spelled wrong. The closest match is listed
+first, and the same words only once. Tap a result and it is added to your songs and opened. After that it works without
+the internet.
 
-When a song is listed without its words, Laycue tries several more spellings on both sites (without "(Live)" or
-"feat. ...", with and without the singer) before saying so.
+When a song is listed without its words, Laycue tries more spellings on both sites before saying so, and only takes the
+words of a song with the same title.
 
-Genius, Musixmatch and AZLyrics have far more songs, but they offer no free way for a program to read their words, and
-copying them automatically would break their terms. So under the results there are buttons that open the song on
-**Google**, **Genius**, **Musixmatch** or **AZLyrics** in your browser: copy the words there and press **Paste words as
-a new song**. The song is saved in your library like any other.
+### A song the free sites don't have
 
-- Laycue only asks LRCLIB when you search; nothing else is sent. It needs a secure (https) connection; OBS on Windows
+1. Under the results, press **Find the words on the web** (or **Genius**, **Musixmatch**, **AZLyrics**). Your browser
+   opens on the song.
+2. Select the words on the page and copy them (Ctrl+C).
+3. They open in Laycue by themselves as a new song, without the page's extras (adverts, chords, "You might also like").
+   Check them and save.
+
+Laycue looks at the clipboard only after you press one of those buttons, for ten minutes at most, and only takes
+something that looks like a song. **Paste words** does it by hand.
+
+Laycue does not take words from those sites by itself: they don't allow it, they block programs that try, and the words
+are licensed.
+
+- Laycue only asks the two free sites when you search; nothing else is sent. It needs a secure (https) connection; OBS on Windows
   uses Windows' own web client for that.
 - The words there are typed in by the community. Check them (**Edit**) before the service.
 - The site has no licence for the words. The owner chose this source knowing that; churches should project songs
