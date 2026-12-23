@@ -111,9 +111,17 @@ double cellWidth(const QFont &font)
 	return QFontMetricsF(font).horizontalAdvance(QLatin1Char('0'));
 }
 
+// A message in place of the digits is set as ordinary text.
+bool isWords(const QString &s)
+{
+	return std::any_of(s.begin(), s.end(), [](QChar c) { return c.isLetter(); });
+}
+
 // Each character sits in its own fixed cell, so the digits never jiggle as they change.
 double timeWidth(const QFont &font, const QString &s)
 {
+	if (isWords(s))
+		return QFontMetricsF(font).horizontalAdvance(s);
 	const double cell = cellWidth(font);
 	double w = 0.0;
 	for (const QChar c : s)
@@ -126,6 +134,10 @@ void drawGlyphs(QPainter &p, const QFont &font, const QString &s, double x, doub
 	const double cell = cellWidth(font);
 	p.setFont(font);
 	p.setPen(colour);
+	if (isWords(s)) {
+		p.drawText(QPointF(x, baselineY), s);
+		return;
+	}
 	for (const QChar c : s) {
 		const double w = c.isDigit() ? cell : (c == QLatin1Char(':') ? cell * 0.42 : cell * 0.62);
 		const double gw = QFontMetricsF(font).horizontalAdvance(c);
@@ -246,8 +258,10 @@ void drawPill(const Ctx &c, const Size &s)
 }
 
 // 2. Lower bar: a wide bar with a coloured cap, the caption left and the digits right.
-Size measureBar(const Ctx &)
+Size measureBar(const Ctx &c)
 {
+	if (!c.r.message.isEmpty())
+		return {std::max(960.0, timeWidth(c.fonts.font(ClockFonts::Face::Digits, 100), c.r.time) + 120), 128};
 	return {960, 128};
 }
 
@@ -263,7 +277,8 @@ void drawBar(const Ctx &c, const Size &s)
 	const QFont fl = c.fonts.font(ClockFonts::Face::Label, 40);
 	drawLabel(c, c.r.label.toUpper(), fl, QRectF(52, 0, s.w - 340, s.h), Qt::AlignLeft, c.r.text);
 	const double tw = timeWidth(f, c.r.time);
-	drawTime(c, f, c.r.time, s.w - 44 - tw, (s.h - timeHeight(f)) / 2.0 - 2);
+	drawTime(c, f, c.r.time, c.r.message.isEmpty() ? s.w - 44 - tw : (s.w + 16 - tw) / 2.0,
+		 (s.h - timeHeight(f)) / 2.0 - 2);
 }
 
 // 3. Ring: a circle that drains as time runs out, with the digits inside.
@@ -520,8 +535,6 @@ Rendered renderClock(const ClockFonts &fonts, const RenderRequest &request)
 	Rendered out;
 	if (request.canvasWidth <= 0 || request.canvasHeight <= 0)
 		return out;
-	const double scale =
-		double(request.canvasWidth) / kDesignWidth * std::clamp(request.sizePercent, 30.0, 200.0) / 100.0;
 	const double canvasScale = double(request.canvasWidth) / kDesignWidth;
 	const double designH = double(request.canvasHeight) / canvasScale; // the canvas height in design pixels
 
@@ -529,19 +542,32 @@ Rendered renderClock(const ClockFonts &fonts, const RenderRequest &request)
 	QImage probe(1, 1, QImage::Format_ARGB32_Premultiplied);
 	QPainter probePainter(&probe);
 	RenderRequest r = request;
-	const QColor main = levelColour(r, r.text);
+	if (!r.message.isEmpty()) {
+		r.time = r.message.toUpper();
+		r.label.clear();
+		r.fraction = 0.0; // a full bar: we are live
+		if (r.design == Design::Ring ||
+		    r.design == Design::FlipCards) { // words don't fit a ring or digit cards
+			r.design = Design::CornerPill;
+			r.background = r.background == Background::FullScreen ? r.background : Background::Card;
+			r.sizePercent *= 1.5;
+		}
+	}
+	const QColor main = r.message.isEmpty() ? levelColour(r, r.text) : r.text;
 	const QColor accent = levelColour(r, r.accent);
 	Ctx measureCtx{probePainter, fonts, r, main, accent};
 	const Size size = measure(measureCtx);
 	probePainter.end();
 
-	const double userScale = std::clamp(request.sizePercent, 30.0, 200.0) / 100.0;
+	// A long message is made smaller until it fits the picture.
+	const double userScale =
+		std::min(std::clamp(r.sizePercent, 30.0, r.message.isEmpty() ? 200.0 : 300.0) / 100.0,
+			 r.message.isEmpty() ? 10.0 : (kDesignWidth - 2 * kMarginX) / std::max(1.0, size.w));
 	const double w = size.w * userScale, h = size.h * userScale; // in design pixels on the canvas
 	double x = r.align == 0 ? kMarginX : r.align == 2 ? kDesignWidth - kMarginX - w : (kDesignWidth - w) / 2.0;
 	double y = r.vertical == 0 ? kMarginTop : r.vertical == 2 ? designH - kMarginBottom - h : (designH - h) / 2.0;
 	x = std::clamp(x, 0.0, std::max(0.0, kDesignWidth - w));
 	y = std::clamp(y, 0.0, std::max(0.0, designH - h));
-	(void)scale;
 
 	if (r.background == Background::FullScreen) {
 		QImage image(request.canvasWidth, request.canvasHeight, QImage::Format_ARGB32_Premultiplied);

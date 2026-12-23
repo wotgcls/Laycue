@@ -22,6 +22,7 @@ void sanitize(ClockSettings &s)
 	s.design = std::clamp(s.design, 0, 7);
 	s.background = std::clamp(s.background, 0, 2);
 	s.warnSeconds = std::clamp(s.warnSeconds, 0, 3600);
+	s.atEnd = std::clamp(s.atEnd, 0, kAtEndCount - 1);
 	s.panelOpacity = std::clamp(s.panelOpacity, 0, 100);
 	s.align = std::clamp(s.align, 0, 2);
 	s.vertical = std::clamp(s.vertical, 0, 2);
@@ -32,6 +33,7 @@ void sanitize(ClockSettings &s)
 	s.over &= 0xFFFFFF;
 	s.panel &= 0xFFFFFF;
 	clip(s.label, 80);
+	clip(s.endText, 80);
 	clip(s.duration, 16);
 	clip(s.target, 16);
 	double seconds = 0.0;

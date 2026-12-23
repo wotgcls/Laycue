@@ -1,5 +1,6 @@
 #include "check.hpp"
 #include "core/clock-core.hpp"
+#include "core/clock-settings.hpp"
 
 using namespace laycue::clock;
 
@@ -39,6 +40,21 @@ TEST_CASE("clock: overtime keeps counting after zero, and the warning level appe
 	CHECK(over.finished);
 	CHECK(over.seconds > 11.9 && over.seconds < 12.1);
 	CHECK(over.level == Level::Over);
+}
+
+TEST_CASE("clock: when the time is up it says something, unless told otherwise")
+{
+	ClockSettings s;
+	CHECK_EQ(s.atEnd, int(AtEnd::Message));
+	CHECK_EQ(s.endText, std::string("Service is live"));
+	s.atEnd = 9;
+	s.endText = std::string(300, 'x');
+	sanitize(s);
+	CHECK_EQ(s.atEnd, int(AtEnd::Stay));
+	CHECK_EQ(int(s.endText.size()), 80);
+	ClockSettings other = s;
+	other.endText = "We are live";
+	CHECK(!(other == s));
 }
 
 TEST_CASE("clock: a count up, reset and adjust")

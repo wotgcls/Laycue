@@ -95,7 +95,7 @@ void configureTimer(ClockSource &s, bool keepRunning)
 	const bool wasRunning = s.timer.running();
 	const double now = steadySeconds();
 	s.timer.setWarning(s.settings.warnSeconds);
-	s.timer.setOvertime(s.settings.overtime);
+	s.timer.setOvertime(s.settings.atEnd == int(AtEnd::CountOn));
 	const Mode mode = Mode(s.settings.mode);
 	if (mode == Mode::CountUp) {
 		s.timer.configure(Mode::CountUp, 0.0);
@@ -128,7 +128,11 @@ void update(void *data, obs_data_t *d)
 		n.design = int(obs_data_get_int(d, key::design));
 		n.background = int(obs_data_get_int(d, key::background));
 		n.warnSeconds = int(obs_data_get_int(d, key::warn));
-		n.overtime = obs_data_get_bool(d, key::overtime);
+		n.atEnd = int(obs_data_get_int(d, key::atEnd));
+		if (!obs_data_has_user_value(d, key::atEnd) && obs_data_has_user_value(d, key::overtime) &&
+		    !obs_data_get_bool(d, key::overtime))
+			n.atEnd = int(AtEnd::Stay);
+		n.endText = str(obs_data_get_string(d, key::endText));
 		n.text = fromObs(obs_data_get_int(d, key::text));
 		n.accent = fromObs(obs_data_get_int(d, key::accent));
 		n.warning = fromObs(obs_data_get_int(d, key::warning));
@@ -142,10 +146,11 @@ void update(void *data, obs_data_t *d)
 		s->settings = n;
 		// Looks change at once. A change to what is being counted starts the count again.
 		const bool counting = n.mode != before.mode || n.duration != before.duration ||
-				      n.target != before.target || n.warnSeconds != before.warnSeconds ||
-				      n.overtime != before.overtime;
+				      n.target != before.target;
 		if (counting)
 			configureTimer(*s, false);
+		s->timer.setWarning(n.warnSeconds); // these two never stop a running count
+		s->timer.setOvertime(n.atEnd == int(AtEnd::CountOn));
 		s->dirty = true;
 	} catch (...) {
 		obs_log(LOG_ERROR, "Clock source: could not apply settings");
@@ -170,7 +175,8 @@ void getDefaults(obs_data_t *d)
 	obs_data_set_default_int(d, key::design, def.design);
 	obs_data_set_default_int(d, key::background, def.background);
 	obs_data_set_default_int(d, key::warn, def.warnSeconds);
-	obs_data_set_default_bool(d, key::overtime, def.overtime);
+	obs_data_set_default_int(d, key::atEnd, def.atEnd);
+	obs_data_set_default_string(d, key::endText, def.endText.c_str());
 	obs_data_set_default_int(d, key::text, obsColour(def.text));
 	obs_data_set_default_int(d, key::accent, obsColour(def.accent));
 	obs_data_set_default_int(d, key::warning, obsColour(def.warning));
@@ -236,6 +242,8 @@ void tick(void *data, float)
 		r.label = QString::fromStdString(s->settings.label);
 		r.time = shown;
 		r.countdown = countdown;
+		if (reading.finished && s->settings.atEnd == int(AtEnd::Message))
+			r.message = QString::fromStdString(s->settings.endText).simplified();
 		r.level = reading.level;
 		r.fraction = countdown ? reading.fraction : std::fmod(reading.seconds, 60.0) / 60.0;
 		r.text = colourOf(s->settings.text);
@@ -300,13 +308,20 @@ void render(void *data, gs_effect_t *effect)
 
 // ---- Control: the dock, hotkeys and the Properties window all use these ----------------------------
 
+// A countdown that has reached zero and has nothing more to count: the next Start begins it again.
+bool isDone(const ClockSource &s)
+{
+	return s.settings.mode == int(Mode::Countdown) && s.settings.atEnd != int(AtEnd::CountOn) &&
+	       s.timer.read(steadySeconds()).finished;
+}
+
 void startClock(ClockSource &s)
 {
 	std::lock_guard<std::mutex> lock(s.mutex);
 	if (s.timer.mode() == Mode::Countdown && s.settings.mode != int(Mode::Until)) {
 		// A finished countdown starts again from the full time.
 		const Reading r = s.timer.read(steadySeconds());
-		if (r.finished && !s.timer.running())
+		if (r.finished && (!s.timer.running() || isDone(s)))
 			configureTimer(s, false);
 	}
 	s.timer.start(steadySeconds());
@@ -325,7 +340,7 @@ void toggleClock(ClockSource &s)
 	bool running;
 	{
 		std::lock_guard<std::mutex> lock(s.mutex);
-		running = s.timer.running();
+		running = s.timer.running() && !isDone(s);
 	}
 	if (running)
 		pauseClock(s);
@@ -466,7 +481,12 @@ obs_properties_t *getProperties(void *data)
 	obs_properties_add_color(props, key::warning, obs_module_text("Laycue.Clock.WarningColour"));
 	obs_properties_add_color(props, key::over, obs_module_text("Laycue.Clock.OverColour"));
 	obs_properties_add_int(props, key::warn, obs_module_text("Laycue.Clock.WarnSeconds"), 0, 3600, 5);
-	obs_properties_add_bool(props, key::overtime, obs_module_text("Laycue.Clock.Overtime"));
+	obs_property_t *atEnd = obs_properties_add_list(props, key::atEnd, obs_module_text("Laycue.Clock.AtEnd"),
+							OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+	obs_property_list_add_int(atEnd, obs_module_text("Laycue.Clock.AtEnd.0"), 0);
+	obs_property_list_add_int(atEnd, obs_module_text("Laycue.Clock.AtEnd.1"), 1);
+	obs_property_list_add_int(atEnd, obs_module_text("Laycue.Clock.AtEnd.2"), 2);
+	obs_properties_add_text(props, key::endText, obs_module_text("Laycue.Clock.EndText"), OBS_TEXT_DEFAULT);
 	obs_property_t *align = obs_properties_add_list(props, key::align, obs_module_text("Laycue.Clock.Align"),
 							OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(align, obs_module_text("Laycue.Clock.Left"), 0);

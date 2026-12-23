@@ -44,8 +44,12 @@ PanelState loadPanelState()
 		s.background = int(obs_data_get_int(root, "background"));
 		if (obs_data_has_user_value(root, "warn"))
 			s.warnSeconds = int(obs_data_get_int(root, "warn"));
-		if (obs_data_has_user_value(root, "overtime"))
-			s.overtime = obs_data_get_bool(root, "overtime");
+		if (obs_data_has_user_value(root, "atEnd"))
+			s.atEnd = int(obs_data_get_int(root, "atEnd"));
+		else if (obs_data_has_user_value(root, "overtime") && !obs_data_get_bool(root, "overtime"))
+			s.atEnd = int(AtEnd::Stay); // "keep counting" was switched off in an older version
+		if (obs_data_has_user_value(root, "endText"))
+			s.endText = str(obs_data_get_string(root, "endText"));
 		if (obs_data_has_user_value(root, "text"))
 			s.text = uint32_t(obs_data_get_int(root, "text"));
 		if (obs_data_has_user_value(root, "accent"))
@@ -84,7 +88,8 @@ bool savePanelState(const PanelState &state)
 		obs_data_set_int(root, "design", s.design);
 		obs_data_set_int(root, "background", s.background);
 		obs_data_set_int(root, "warn", s.warnSeconds);
-		obs_data_set_bool(root, "overtime", s.overtime);
+		obs_data_set_int(root, "atEnd", s.atEnd);
+		obs_data_set_string(root, "endText", s.endText.c_str());
 		obs_data_set_int(root, "text", s.text);
 		obs_data_set_int(root, "accent", s.accent);
 		obs_data_set_int(root, "panel", s.panel);

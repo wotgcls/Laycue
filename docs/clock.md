@@ -44,4 +44,9 @@ The first tab. Pick the time the service starts and the clock counts down to it 
 has to work out the minutes. Type a time (`5:00 PM`, `5pm`, `17:00`), nudge it with -5 and +5, or press **In 15 min**,
 **In 30 min** or **Next hour**. A line under it shows the PC time and what is left ("Now 4:18 PM. Starts in 42 min."), and
 says so if that time has already passed today (then it counts to tomorrow). It starts by itself: there is no Start to press.
-After zero it keeps counting up as overtime unless that is turned off in Look.
+
+## When the time is up
+
+The caption and the digits make way for a message: **Service is live**. Change the words in the panel under the caption.
+Under **Look**, *When the time is up* also offers **Count on** (`+00:12`, for a speaker who runs over) and **Stop at 0**.
+Laycue does not start the stream by itself; that stays with the operator.

@@ -85,7 +85,8 @@ bool applyToSource(const std::string &sourceName, const ClockSettings &s)
 	obs_data_set_int(d, key::design, s.design);
 	obs_data_set_int(d, key::background, s.background);
 	obs_data_set_int(d, key::warn, s.warnSeconds);
-	obs_data_set_bool(d, key::overtime, s.overtime);
+	obs_data_set_int(d, key::atEnd, s.atEnd);
+	obs_data_set_string(d, key::endText, s.endText.c_str());
 	obs_data_set_int(d, key::text, toObsColour(s.text));
 	obs_data_set_int(d, key::accent, toObsColour(s.accent));
 	obs_data_set_int(d, key::warning, toObsColour(s.warning));

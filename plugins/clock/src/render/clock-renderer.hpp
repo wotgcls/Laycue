@@ -42,8 +42,9 @@ private:
 struct RenderRequest {
 	Design design = Design::BigDigits;
 	Background background = Background::None;
-	QString label; // "Service starts in", or empty
-	QString time;  // already formatted, "04:32" or "+00:12"
+	QString label;   // "Service starts in", or empty
+	QString time;    // already formatted, "04:32" or "+00:12"
+	QString message; // shown instead of the caption and the digits, e.g. "Service is live" when the time is up
 	bool countdown = true;
 	Level level = Level::Normal;
 	double fraction = 0.0; // countdown: share used up; count up: seconds into the minute / 60

@@ -423,7 +423,7 @@ void ClockDock::rebuild()
 		v->addWidget(entryHint_);
 		auto *presets = new QHBoxLayout();
 		presets->setSpacing(size::gapSmall);
-		for (int minutes : {1, 5, 10, 15, 30}) {
+		for (int minutes : {5, 10, 15, 30}) {
 			auto *b = new ActionButton(lt("Laycue.Clock.PresetMinutes").arg(minutes),
 						   ActionButton::Kind::Secondary, stage);
 			connect(b, &QAbstractButton::clicked, this, [this, minutes]() {
@@ -455,6 +455,26 @@ void ClockDock::rebuild()
 	});
 	lh->addWidget(labelEdit, 1);
 	v->addWidget(labelRow);
+
+	if (Mode(settings_.mode) != Mode::CountUp && settings_.atEnd == int(AtEnd::Message)) {
+		auto *endRow = new QWidget(stage);
+		auto *eh = new QHBoxLayout(endRow);
+		eh->setContentsMargins(0, 0, 0, 0);
+		eh->setSpacing(size::gapSmall);
+		auto *endName = innerLabel(endRow, lt("Laycue.Clock.EndText"), 11, 600, color::textTertiary);
+		endName->setFixedWidth(64);
+		endName->setWordWrap(true);
+		eh->addWidget(endName, 0, Qt::AlignVCenter);
+		auto *endEdit = new QLineEdit(endRow);
+		endEdit->setText(qs(settings_.endText));
+		endEdit->setPlaceholderText(QStringLiteral("00:00"));
+		connect(endEdit, &QLineEdit::textEdited, this, [this](const QString &text) {
+			settings_.endText = stdstr(text);
+			changed();
+		});
+		eh->addWidget(endEdit, 1);
+		v->addWidget(endRow);
+	}
 
 	// Options fold away into one row.
 	optionsRow_ = new RowButton(stage);
@@ -550,18 +570,17 @@ void ClockDock::rebuild()
 			changed();
 		});
 
-	auto *overtimeRow = new QHBoxLayout();
-	overtimeRow->setSpacing(size::gapSmall);
-	overtimeRow->addWidget(innerLabel(optionsBox_, lt("Laycue.Clock.Overtime"), 13, 600, color::cream), 1);
-	auto *overtime = new Switch(optionsBox_);
-	overtime->setChecked(settings_.overtime);
-	overtime->setAccessibleName(lt("Laycue.Clock.Overtime"));
-	connect(overtime, &QAbstractButton::toggled, this, [this](bool on) {
-		settings_.overtime = on;
+	ov->addWidget(innerLabel(optionsBox_, lt("Laycue.Clock.AtEnd"), 11, 600, color::textTertiary));
+	auto *atEnd = new Segmented(optionsBox_);
+	atEnd->setItems({lt("Laycue.Clock.AtEnd.0"), lt("Laycue.Clock.AtEnd.1"), lt("Laycue.Clock.AtEnd.2")});
+	atEnd->setAccessibleName(lt("Laycue.Clock.AtEnd"));
+	atEnd->setCurrent(settings_.atEnd);
+	connect(atEnd, &Segmented::changed, this, [this](int i) {
+		settings_.atEnd = i;
+		rebuild(); // the words are only asked for when they are used
 		changed();
 	});
-	overtimeRow->addWidget(overtime);
-	ov->addLayout(overtimeRow);
+	ov->addWidget(atEnd);
 
 	ov->addWidget(innerLabel(optionsBox_, lt("Laycue.Clock.Colours"), 11, 600, color::textTertiary));
 	auto *colours = new QHBoxLayout();
@@ -809,11 +828,15 @@ void ClockDock::poll()
 			text = "+" + text;
 		QString caption = status_.running ? lt("Laycue.Clock.Running") : lt("Laycue.Clock.Stopped");
 		if (status_.finished && !status_.overtime)
-			caption = lt("Laycue.Clock.Finished");
+			caption = settings_.atEnd == int(AtEnd::Message) && !settings_.endText.empty()
+					  ? qs(settings_.endText)
+					  : lt("Laycue.Clock.Finished");
 		readout_->set(qs(text), caption, status_.level);
 		statusLabel_->setText(caption);
+		const bool done = status_.finished && !status_.overtime && settings_.mode == int(Mode::Countdown);
 		if (startButton_)
-			startButton_->setText(status_.running ? lt("Laycue.Clock.Pause") : lt("Laycue.Clock.Start"));
+			startButton_->setText(status_.running && !done ? lt("Laycue.Clock.Pause")
+								       : lt("Laycue.Clock.Start"));
 	} catch (...) {
 		obs_log(LOG_ERROR, "Laycue Clock: error updating the panel");
 	}

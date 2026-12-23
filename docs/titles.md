@@ -68,6 +68,10 @@ edges, so the margin is the same whatever the words are. Changing it while a tit
   Guest Minister, Modern Pill, Modern Card): *Template* keeps the design's own width, *Fit to text* makes the shape hug the
   name with a little extra padding, *Set width* fixes the width and the text shrinks to fit inside it. Saved per template.
 
+## Movement while it is up
+
+Many templates keep moving after they have come in: a light that passes, a soft glow, or sparkles. **Customize → While it is up** offers Still, Light, Glow, Sparkle and Snow for each title. The words never move, and the light is held back where it would make them harder to read. Bible and Songs looks have the same choice in their look editor. (`common/src/motion/living.*`)
+
 ## Logo animations
 
 Eleven templates in the Live category animate a logo picture on a repeat: Silver Sweep (silver edges and a bright core, so it

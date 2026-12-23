@@ -139,6 +139,8 @@ When you make a layout (Scenes → Layouts), **Background** is optional: **None*
 - **Bible look** takes the background of the look chosen in the Bible panel (its picture or its colours), softly blurred and a little darker. It follows: change the Bible look or the theme pack and the layout's background changes too. "Speaker and slides" starts with it.
 - **Picture** is your own picture; **Blur it** softens it the same way.
 
+**Still** or **Animated**: animated, a blurred background slowly shifts its colours and a sharp picture drifts. Still is the default. (`obs/moving-backdrop.*`)
+
 An edited layout that is live in Studio Mode changes on air with the next Go Live or Cut. Anything you added to a layout's scene yourself (a logo, a timer) stays there when you edit it.
 
 With a background, it fills the canvas behind the layout, each part gets a space around it, and Laycue draws a **gold or silver frame** around every part. It picks the metal from the picture's average colour: gold on blues, purples, greens and light pictures; silver on warm yellow and orange ones (where gold would disappear) and on dark grey ones. The frame is always metal, whatever the picture looks like. The code is `core/frame-style.*` (the choice, tested) and `features/layout-frame.*` (the drawing); the backgrounds are `features/layout-backdrop.*` and `common/src/slides/soft-backdrop.*`.

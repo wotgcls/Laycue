@@ -66,6 +66,7 @@ add_executable(
   "${SLIDES_SRC}/core/graphic-place.cpp"
   "${LYRICS_SRC}/core/online.cpp"
   "${CLOCK_SRC}/core/clock-core.cpp"
+  "${CLOCK_SRC}/core/clock-settings.cpp"
   "${NETWORK_SRC}/core/stats.cpp"
   "${NETWORK_SRC}/core/speed-analysis.cpp"
   "${NETWORK_SRC}/core/recommend.cpp"
