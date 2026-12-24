@@ -197,6 +197,8 @@ void drawCaption(QPainter &p, const QRectF &box, const QString &caption, double 
 	p.drawText(box, int(align | Qt::AlignVCenter), caption);
 }
 
+constexpr double kRibWidth = 34; // on a picture 1080 high
+
 // ---- Textures -------------------------------------------------------------------------------------------------
 
 // A steady pseudo-random 0..1: the same number for the same place every time, so nothing flickers.
@@ -236,7 +238,7 @@ void drawTexture(QPainter &p, const QRectF &area, const SlideStyle &s, double k)
 	switch (Texture(s.texture)) {
 	case Texture::Ribs: {
 		// Upright ribs of glass: each one lit on its left edge and dark on its right.
-		const double w = 34 * k;
+		const double w = kRibWidth * k;
 		for (double x = area.left(); x < area.right(); x += w) {
 			QLinearGradient g(x, 0, x + w, 0);
 			g.setColorAt(0.0, QColor(255, 255, 255, 30));
@@ -2077,10 +2079,15 @@ QImage renderSlide(const SlideRequest &r)
 	return image;
 }
 
+double ribWidth(const SlideStyle &s, int H)
+{
+	return s.texture == int(Texture::Ribs) ? kRibWidth * H / 1080.0 : 0.0;
+}
+
 QRect accentLineRect(const SlideStyle &s, int W, int H)
 {
 	if (s.line != int(AccentLine::Sweep))
-		return QRect(); // only the Sweep gets its own moving layer
+		return QRect(); // only this one gets its own moving layer
 	const double k = H / 1080.0;
 	switch (Layout(s.layout)) {
 	case Layout::LowerThird:
@@ -2120,33 +2127,18 @@ QImage renderAccentLine(const SlideStyle &s, double seconds, const QSize &size, 
 					  : QLinearGradient(0, 0, 0, size.height());
 	accentStops(base, accent);
 	p.fillRect(image.rect(), base);
-	// The light: a wide soft band that travels down the line and eases back — its tails smooth instead of
-	// wedge-shaped, so it reads as a quiet shine, never a chase or a hard flash.
-	const double span = horizontal ? size.width() : size.height();
-	const double band = span * 0.5;
-	const double cycle = std::fmod(seconds / 4.5, 2.0);
-	const double t = cycle < 1.0 ? easeInOut(cycle) : easeInOut(2.0 - cycle);
-	const double head = t * (span + band * 2.0) - band;
-	QLinearGradient sheen = horizontal ? QLinearGradient(head - band, 0, head + band, 0)
-					   : QLinearGradient(0, head - band, 0, head + band);
-	QColor light = lighter(accent).lighter(150);
-	light.setAlpha(160);
-	auto soft = [&light](int a) {
+	// The light: it slowly brightens the middle of the line and fades again. It does not travel.
+	QLinearGradient glow = horizontal ? QLinearGradient(0, 0, size.width(), 0)
+					  : QLinearGradient(0, 0, 0, size.height());
+	const double strength = 0.45 * (0.5 - 0.5 * std::cos(seconds * 2.0 * 3.14159265358979 / 10.0));
+	const QColor light = lighter(accent).lighter(150);
+	for (int i = 0; i <= 16; ++i) {
+		const double away = std::fabs(i / 8.0 - 1.0);
 		QColor c = light;
-		c.setAlpha(a);
-		return c;
-	};
-	const int full = light.alpha();
-	sheen.setColorAt(0.00, soft(0));
-	sheen.setColorAt(0.16, soft(int(full * 0.18)));
-	sheen.setColorAt(0.34, soft(int(full * 0.55)));
-	sheen.setColorAt(0.45, soft(int(full * 0.88)));
-	sheen.setColorAt(0.50, soft(full));
-	sheen.setColorAt(0.55, soft(int(full * 0.88)));
-	sheen.setColorAt(0.66, soft(int(full * 0.55)));
-	sheen.setColorAt(0.84, soft(int(full * 0.18)));
-	sheen.setColorAt(1.00, soft(0));
-	p.fillRect(image.rect(), sheen);
+		c.setAlphaF(float(strength * easeInOut(1.0 - away)));
+		glow.setColorAt(i / 16.0, c);
+	}
+	p.fillRect(image.rect(), glow);
 	return image.convertToFormat(QImage::Format_RGBA8888);
 }
 

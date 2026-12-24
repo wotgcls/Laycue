@@ -1,5 +1,5 @@
-// How a logo moves, the same everywhere in Laycue: it rests nearly all the time, and now and then a light passes over it
-// or it makes one turn. The numbers are saved: add new ones at the end only. Pure C++17.
+// How a logo moves, the same everywhere in Laycue: it rests nearly all the time, and now and then it folds and opens like
+// a blind (blinds.hpp), a faint light passes over it, or it makes one turn. The numbers are saved: add new ones at the end only. Pure C++17.
 #pragma once
 
 #include <algorithm>
@@ -7,9 +7,9 @@
 
 namespace laycue::motion {
 
-enum class LogoMotion { Still = 0, Swipe = 1, Turn = 2, Count };
+enum class LogoMotion { Still = 0, Swipe = 1, Turn = 2, Blinds = 3, Count };
 
-constexpr double kSwipeEvery = 8.0; // seconds
+constexpr double kSwipeEvery = 14.0; // seconds
 constexpr double kTurnEvery = 14.0;
 constexpr double kLogoRestFirst = 1.0; // it has arrived before it moves
 constexpr double kTurnSeconds = 2.0;
@@ -37,7 +37,7 @@ inline Glint glintAt(double seconds, double w, double h)
 	Glint g;
 	if (w <= 0 || h <= 0)
 		return g;
-	const double t = (std::fmod(seconds, kSwipeEvery) - kLogoRestFirst) / std::clamp(0.9 + 0.35 * w / h, 1.1, 1.8);
+	const double t = (std::fmod(seconds, kSwipeEvery) - kLogoRestFirst) / std::clamp(1.8 + 0.5 * w / h, 2.2, 3.2);
 	if (t <= 0.0 || t >= 1.0)
 		return g;
 	g.on = true;
@@ -52,11 +52,11 @@ inline Glint glintAt(double seconds, double w, double h)
 inline double glintLight(double d)
 {
 	const double k = std::max(0.0, 1.0 - std::fabs(d));
-	return 0.8 * k * k;
+	return 0.3 * k * k;
 }
 inline double glintShade(double d)
 {
-	return 0.2 * std::max(0.0, 1.0 - std::fabs(std::fabs(d) - 0.8) / 0.7);
+	return 0.1 * std::max(0.0, 1.0 - std::fabs(std::fabs(d) - 0.8) / 0.7);
 }
 
 // The angle of the turn, 0 at rest up to a whole turn. Past the edge the front shows again, so words never read

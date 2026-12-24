@@ -1,5 +1,6 @@
 #include "core/title-templates.hpp"
 
+#include "motion/blinds.hpp"
 #include "motion/logo-motion.hpp"
 
 #include <algorithm>
@@ -260,6 +261,17 @@ std::vector<TitleTemplate> buildAll()
 
 	// ---- Live: logo animations (a picture of the operator's logo, animated) ----
 	{
+		auto t = make("logo-blinds", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite},
+			      F::OutfitBold, F::OutfitBold, M::Fade, M::Fade);
+		t.palette.ink = kWhite;
+		t.anchorTop = true;
+		t.usesLine1 = false;
+		t.usesLine2 = false;
+		t.usesLogo = true;
+		t.pulseSeconds = motion::kLogoBlindsEvery;
+		all.push_back(t);
+	}
+	{
 		auto t = make("logo-sweep", Category::Live, {withAlpha(kInk, 0), kOrange, kWhite, kWhite},
 			      F::OutfitBold, F::OutfitBold, M::Fade, M::Fade);
 		t.palette.ink = kWhite;
@@ -300,7 +312,7 @@ std::vector<TitleTemplate> buildAll()
 		t.usesLine1 = false;
 		t.usesLine2 = false;
 		t.usesLogo = true;
-		t.pulseSeconds = motion::kSwipeEvery;
+		t.pulseSeconds = motion::kLogoBlindsEvery;
 		t.inSeconds = 1.1;
 		all.push_back(t);
 	}
@@ -792,19 +804,51 @@ std::vector<TitleTemplate> buildAll()
 		all.push_back(t);
 	}
 
-	// Some designs stay alive while they are up; the others keep still, so there is a choice of both.
+	// What moves on each bar while it is up: most fold quietly like a blind, a few glow or sparkle. Words with no bar
+	// behind them, notes and pictures with a code to scan stay still.
 	using motion::Life;
-	const std::map<std::string, Life> lives = {
-		{"clean-bar", Life::Light},       {"accent-edge", Life::Light},   {"split-blocks", Life::Light},
-		{"underline", Life::Light},       {"corner-tag", Life::Light},    {"guest-minister", Life::Light},
-		{"modern-pill", Life::Light},     {"modern-badge", Life::Light},  {"modern-stack", Life::Light},
-		{"name-edge-line", Life::Light},  {"name-bracket", Life::Light},  {"name-blue-slant", Life::Light},
-		{"name-lime-slant", Life::Light}, {"network-name", Life::Light},  {"ribbed-name", Life::Light},
-		{"session-chip", Life::Light},    {"news-bar", Life::Light},      {"coming-up", Life::Light},
-		{"giving", Life::Light},          {"breaking", Life::Light},      {"pop-card", Life::Glow},
-		{"event-band", Life::Glow},       {"glass-bar", Life::Glow},      {"angular-logo", Life::Glow},
-		{"speaker-wall", Life::Glow},     {"prayer-request", Life::Glow}, {"welcome", Life::Glow},
-		{"celebrate", Life::Sparkle},     {"series-title", Life::Sparkle}};
+	const std::map<std::string, Life> lives = {{"pop-card", Life::Glow},
+						   {"event-band", Life::Glow},
+						   {"glass-bar", Life::Glow},
+						   {"angular-logo", Life::Glow},
+						   {"speaker-wall", Life::Glow},
+						   {"prayer-request", Life::Glow},
+						   {"welcome", Life::Glow},
+						   {"celebrate", Life::Sparkle},
+						   {"series-title", Life::Sparkle},
+						   {"clean-bar", Life::Blinds},
+						   {"accent-edge", Life::Blinds},
+						   {"split-blocks", Life::Blinds},
+						   {"underline", Life::Blinds},
+						   {"corner-tag", Life::Blinds},
+						   {"stacked-panels", Life::Blinds},
+						   {"guest-minister", Life::Blinds},
+						   {"modern-pill", Life::Blinds},
+						   {"modern-badge", Life::Blinds},
+						   {"modern-logo", Life::Blinds},
+						   {"modern-card", Life::Blinds},
+						   {"modern-stack", Life::Blinds},
+						   {"name-edge-line", Life::Blinds},
+						   {"name-bracket", Life::Blinds},
+						   {"name-blue-slant", Life::Blinds},
+						   {"name-lime-slant", Life::Blinds},
+						   {"name-red-box", Life::Blinds},
+						   {"name-red-stack", Life::Blinds},
+						   {"name-role-box", Life::Blinds},
+						   {"ribbed-name", Life::Blinds},
+						   {"network-name", Life::Blinds},
+						   {"network-breaking", Life::Blinds},
+						   {"news-bar", Life::Blinds},
+						   {"news-desk", Life::Blinds},
+						   {"news-report", Life::Blinds},
+						   {"news-flash", Life::Blinds},
+						   {"breaking", Life::Blinds},
+						   {"session-chip", Life::Blinds},
+						   {"coming-up", Life::Blinds},
+						   {"event-date", Life::Blinds},
+						   {"announcement", Life::Blinds},
+						   {"giving", Life::Blinds},
+						   {"question", Life::Blinds}};
 	for (TitleTemplate &t : all) {
 		const auto found = lives.find(t.id);
 		if (found != lives.end())
@@ -990,9 +1034,9 @@ std::string currentTemplateId(const std::string &id)
 {
 	// Logo animations that were taken out because they moved too much: the calm one that is most like each.
 	static const std::map<std::string, std::string> replaced = {
-		{"logo-pulse", "logo-sweep"},    {"logo-float", "logo-sweep"}, {"logo-hop", "logo-sweep"},
-		{"logo-ripple", "logo-sweep"},   {"logo-water", "logo-sweep"}, {"logo-orbit", "logo-sweep"},
-		{"logo-flip", "logo-spin"},      {"logo-spin3d", "logo-spin"}, {"logo-glass-cube", "logo-spin"},
+		{"logo-pulse", "logo-blinds"},   {"logo-float", "logo-blinds"}, {"logo-hop", "logo-blinds"},
+		{"logo-ripple", "logo-blinds"},  {"logo-water", "logo-blinds"}, {"logo-orbit", "logo-blinds"},
+		{"logo-flip", "logo-spin"},      {"logo-spin3d", "logo-spin"},  {"logo-glass-cube", "logo-spin"},
 		{"logo-glass-disc", "logo-spin"}};
 	const auto found = replaced.find(id);
 	return found == replaced.end() ? id : found->second;

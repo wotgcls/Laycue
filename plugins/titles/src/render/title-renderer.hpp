@@ -52,6 +52,7 @@ struct RenderedTitle {
 	QImage image; // premultiplied ARGB, canvasWidth wide
 	int x = 0;    // where the image goes on the canvas
 	int y = 0;
+	double ribs = 0.0; // how far apart the design's own upright lines are in the image; 0: it has none
 };
 
 // Renders one frame. Never throws; on any problem returns an empty image.

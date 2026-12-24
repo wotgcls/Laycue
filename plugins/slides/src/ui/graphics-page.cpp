@@ -30,7 +30,10 @@ constexpr const char *kPlaces[] = {"Laycue.Present.PlaceFull", "Laycue.Present.P
 constexpr const char *kSizes[] = {"Laycue.Present.SizeSmall", "Laycue.Present.SizeMedium", "Laycue.Present.SizeLarge"};
 
 constexpr const char *kMotions[] = {"Laycue.Present.MotionStill", "Laycue.Present.MotionSwipe",
-				    "Laycue.Present.MotionTurn"};
+				    "Laycue.Present.MotionTurn", "Laycue.Present.MotionBlinds"};
+// The order they are offered in.
+constexpr motion::LogoMotion kMotionOrder[] = {motion::LogoMotion::Still, motion::LogoMotion::Blinds,
+					       motion::LogoMotion::Swipe, motion::LogoMotion::Turn};
 
 // A small picture of the canvas with the graphic where it will sit.
 class PlacePicture : public QWidget {
@@ -92,7 +95,10 @@ GraphicsPage::GraphicsPage(QWidget *parent) : QWidget(parent)
 	v->addWidget(label(this, lt("Laycue.Present.GraphicsHint"), 13, 400, color::textSecondary));
 	auto *addButton = button(this, lt("Laycue.Present.AddGraphic"), "laycueSecondary");
 	connect(addButton, &QAbstractButton::clicked, this, &GraphicsPage::choose);
-	v->addWidget(addButton);
+	auto *addRow = new QHBoxLayout(); // as wide as the cards, whose soft shadow takes some room
+	addRow->setContentsMargins(size::shadowMargin, 0, size::shadowMargin, 0);
+	addRow->addWidget(addButton);
+	v->addLayout(addRow);
 	auto *box = new QWidget(this);
 	cards_ = new QVBoxLayout(box);
 	cards_->setContentsMargins(0, 0, 0, 0);
@@ -215,9 +221,10 @@ void GraphicsPage::addCard(const Graphic &g)
 		const int count = int(motion::LogoMotion::Count);
 		auto *move = button(card, lt(kMotions[std::clamp(g.motion, 0, count - 1)]), "laycueSecondary");
 		move->setToolTip(lt("Laycue.Present.Motion"));
-		connect(move, &QAbstractButton::clicked, this, [this, g, move, count]() {
+		connect(move, &QAbstractButton::clicked, this, [this, g, move]() {
 			QMenu menu(this);
-			for (int i = 0; i < count; ++i) {
+			for (const motion::LogoMotion kind : kMotionOrder) {
+				const int i = int(kind);
 				if (i == int(motion::LogoMotion::Turn) && g.place == int(Place::FullFrame))
 					continue; // a whole screen does not turn
 				QAction *a = menu.addAction(lt(kMotions[i]));

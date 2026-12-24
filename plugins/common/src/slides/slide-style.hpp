@@ -83,7 +83,7 @@ constexpr int kDecorCount = 10;
 // What happens when the words change: the old ones fade out and the new fade in, or they swap at once.
 enum class Transition { Fade = 0, Cut = 1 };
 // The thin line (the accent strip on the band's edge, or a Rule's side rule): as it is, a gradient along it, a
-// gradient with a soft light that travels along it, or no line at all. Flat keeps the line everywhere it is, so
+// gradient with a soft light that slowly comes and goes on it, or no line at all. Flat keeps the line everywhere it is, so
 // taking it away is a choice.
 enum class AccentLine { Flat = 0, Gradient = 1, Sweep = 2, None = 3 };
 constexpr int kAccentLineCount = 4;

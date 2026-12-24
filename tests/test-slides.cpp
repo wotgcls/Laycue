@@ -198,6 +198,8 @@ TEST_CASE("slides: every word the look editor shows is in both language files")
 TEST_CASE("slides: moving looks are known to move, still ones are not")
 {
 	SlideStyle still;
+	CHECK(isAnimated(still)); // a bar folds quietly by itself
+	still.life = int(laycue::motion::Life::Off);
 	CHECK(!isAnimated(still));
 	SlideStyle moving = still;
 	moving.fill = int(Fill::Moving);
@@ -217,9 +219,11 @@ TEST_CASE("slides: moving looks are known to move, still ones are not")
 		CHECK(t.style.decor < int(Decor::Notes));
 }
 
-TEST_CASE("slides: the accent line is a choice, and only its sweep moves")
+TEST_CASE("slides: the accent line is a choice, and only its soft light moves")
 {
 	SlideStyle still;
+	CHECK(isAnimated(still)); // a bar folds quietly by itself
+	still.life = int(laycue::motion::Life::Off);
 	CHECK(!isAnimated(still));
 	SlideStyle sweeping = still;
 	sweeping.line = int(AccentLine::Sweep);

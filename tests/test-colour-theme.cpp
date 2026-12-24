@@ -115,6 +115,8 @@ TEST_CASE("movement: every kind keeps its name, and the textures choose their ow
 		CHECK_EQ(int(back), i);
 	}
 	slides::SlideStyle s;
+	CHECK(slides::lifeOf(s) == motion::Life::Blinds); // a bar
+	s.layout = int(slides::Layout::FullScreen);
 	CHECK(slides::lifeOf(s) == motion::Life::Off);
 	s.texture = int(slides::Texture::Snow);
 	CHECK(slides::lifeOf(s) == motion::Life::Snow);

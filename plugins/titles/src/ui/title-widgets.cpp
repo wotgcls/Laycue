@@ -170,7 +170,7 @@ void TitlePreview::paintEvent(QPaintEvent *)
 				const Rgba accent = useBrand_ ? brand_ : tpl_.palette.accent;
 				const Rgba words = tpl_.palette.text;
 				living_.prepare(still_, tpl_.life, QColor(accent.r, accent.g, accent.b),
-						QColor(words.r, words.g, words.b));
+						QColor(words.r, words.g, words.b), r.ribs);
 			}
 			if (!living_.empty())
 				p.drawImage(QRectF(living_.box()).translated(area.left() + r.x, area.top() + r.y),

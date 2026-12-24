@@ -59,10 +59,12 @@ motion::Life lifeOf(const SlideStyle &s)
 	case Texture::Waves:
 		return Life::Glow;
 	case Texture::Ribs:
+		return Life::Blinds;
 	case Texture::Rays:
-		return Life::Light;
+		return Life::Glow;
 	default:
-		return Life::Off;
+		// A bar folds quietly; a whole screen of words stays still.
+		return s.layout == int(Layout::FullScreen) ? Life::Off : Life::Blinds;
 	}
 }
 

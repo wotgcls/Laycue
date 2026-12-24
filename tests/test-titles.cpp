@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include "motion/blinds.hpp"
 #include "motion/logo-motion.hpp"
 
 #include "core/easing.hpp"
@@ -132,10 +133,10 @@ TEST_CASE("titles: the ticker wraps and says how many copies fill the view")
 	CHECK(ticker.offset() >= 0.0);
 }
 
-TEST_CASE("titles: there are 79 built-in templates with unique ids and sensible values")
+TEST_CASE("titles: there are 80 built-in templates with unique ids and sensible values")
 {
 	const auto &all = builtInTemplates();
-	CHECK_EQ(int(all.size()), 79);
+	CHECK_EQ(int(all.size()), 80);
 	std::set<std::string> ids;
 	for (const auto &t : all) {
 		ids.insert(t.id);
@@ -145,7 +146,7 @@ TEST_CASE("titles: there are 79 built-in templates with unique ids and sensible 
 		if (t.tickerSpeed > 0.0)
 			CHECK(t.category == Category::Ticker);
 	}
-	CHECK_EQ(int(ids.size()), 79);
+	CHECK_EQ(int(ids.size()), 80);
 	CHECK(findTemplate("nope") == nullptr);
 }
 
@@ -158,14 +159,14 @@ TEST_CASE("titles: every category has templates, the Live and Social ones are wh
 			   Category::Social, Category::News, Category::Notes})
 		CHECK(perCategory[c] >= 2);
 	CHECK_EQ(perCategory[Category::Notes], 4);
-	for (const char *id : {"logo-sweep", "logo-spin", "logo-reveal", "logo-lockup"}) {
+	for (const char *id : {"logo-blinds", "logo-sweep", "logo-spin", "logo-reveal", "logo-lockup"}) {
 		const TitleTemplate *t = findTemplate(id);
 		CHECK(t && t->usesLogo && t->pulseSeconds >= 8.0); // mostly at rest
 	}
 	const TitleTemplate *still = findTemplate("logo-still");
 	CHECK(still && still->usesLogo && !isContinuous(*still));
 	// Logo animations that are gone: a saved title gets the calm one that is most like it.
-	CHECK(findTemplate("logo-hop") == findTemplate("logo-sweep"));
+	CHECK(findTemplate("logo-hop") == findTemplate("logo-blinds"));
 	CHECK(findTemplate("logo-glass-cube") == findTemplate("logo-spin"));
 	const TitleTemplate *crawl = findTemplate("desk-crawl");
 	CHECK(crawl != nullptr);
@@ -664,12 +665,36 @@ TEST_CASE("titles: a link becomes a QR code of the right size, with its fixed ma
 	CHECK(encodeQr("https://example.com/give").modules != encodeQr("https://example.com/gift").modules);
 }
 
+TEST_CASE("blinds: they start and end open, go from left to right, and are never strong")
+{
+	using namespace laycue::motion;
+	CHECK_EQ(foldAt(blindsTime(0.0, kBlindsEvery, kBlindsTake), 0.0), 0.0);
+	CHECK(foldAt(blindsTime(12.5, kBlindsEvery, kBlindsTake), 1.0) < 1e-9);
+	CHECK(kBlindsRest + kBlindsTake <= kBlindsEvery);
+	CHECK(kBlindsRest + kLogoBlindsTake <= kLogoBlindsEvery);
+	CHECK(foldAt(0.2, 0.0) > foldAt(0.2, 1.0));
+	double most = 0.0, jump = 0.0, last = 0.0;
+	for (int i = 0; i <= 2600; ++i) { // two repeats
+		const double fold = foldAt(blindsTime(i / 100.0, kBlindsEvery, kBlindsTake), 0.5);
+		CHECK(fold >= 0.0 && fold <= 1.0);
+		jump = std::max(jump, std::fabs(fold - last));
+		most = std::max(most, fold);
+		last = fold;
+	}
+	CHECK(most > 0.99);
+	CHECK(jump < 0.01); // no jerk, also where it repeats
+	CHECK(slatLight(1.0, 0.0) <= 0.2 && slatShade(1.0, 1.0) <= 0.3);
+	CHECK_EQ(slatLight(1.0, 1.0), 0.0);
+	CHECK_EQ(logoSlats(0, 0), 1);
+	CHECK(logoSlats(300, 300) >= 6 && logoSlats(3000, 100) <= 24);
+}
+
 TEST_CASE("logo motion: it rests, moves smoothly, and never shows words backwards")
 {
 	using namespace laycue::motion;
 	int moving = 0;
 	double last = -1e9;
-	for (int i = 0; i < 800; ++i) { // one repeat, a hundredth of a second at a time
+	for (int i = 0; i < 1400; ++i) { // one repeat, a hundredth of a second at a time
 		const Glint g = glintAt(i / 100.0, 300, 200);
 		if (!g.on)
 			continue;
@@ -678,7 +703,7 @@ TEST_CASE("logo motion: it rests, moves smoothly, and never shows words backward
 		CHECK(g.centre >= last);
 		last = g.centre;
 	}
-	CHECK(moving > 100 && moving < 200);
+	CHECK(moving > 220 && moving < 330);
 	CHECK(last - 90 - kGlintSlant * 100 >= 290); // and leaves on the other side
 	CHECK(!glintAt(1.5, 0, 0).on);
 	for (int i = 0; i < 1400; ++i)

@@ -1,5 +1,5 @@
-// A light that passes over a logo, or a logo that turns. All lengths are in picture widths.
-// The numbers come from common/src/motion/logo-motion.hpp.
+// A logo that folds and opens like a blind, a light that passes over it, or a logo that turns. All lengths are in picture widths.
+// The numbers come from common/src/motion/logo-motion.hpp and blinds.hpp.
 uniform float4x4 ViewProj;
 uniform texture2d image;
 uniform float aspect;        // height / width
@@ -10,6 +10,12 @@ uniform float cosine;
 uniform float sine;
 uniform float distanceToEye;
 uniform float shadeEdgeOn;
+uniform float slats;         // the blind: how many slats
+uniform float blindsTime;    // 0..1 through its movement, 0: at rest
+uniform float blindsLag;
+uniform float slatLight;
+uniform float slatShade;
+uniform float slatFold;
 uniform float2 pixels;       // the size of the logo
 
 sampler_state textureSampler {
@@ -40,14 +46,21 @@ float4 PSDraw(VertInOut vert_in) : TARGET
 	float y = (vert_in.uv.y - 0.5) / nearest;
 	float u = x * distanceToEye / max(cosine * distanceToEye + x * sine, 0.001);
 	float v = y * (distanceToEye - u * sine) / distanceToEye;
+	float across = frac(vert_in.uv.x * slats);
+	float place = (floor(vert_in.uv.x * slats) + 0.5) / slats;
+	float s = sin(3.14159265 * saturate((blindsTime - blindsLag * place) / (1.0 - blindsLag)));
+	float fold = s * s;
+	u += (across - 0.5) / slats * slatFold * fold;
 	float4 colour = image.Sample(textureSampler, float2(u + 0.5, v + 0.5));
 	colour.rgb *= 1.0 - shadeEdgeOn * (1.0 - cosine);
 
 	float d = (vert_in.uv.x + slant * (vert_in.uv.y - 0.5) * aspect - centre) / max(halfWidth, 0.0001);
 	float on = step(0.00001, halfWidth);
 	float k = saturate(1.0 - abs(d));
-	float light = 0.8 * k * k * on;
-	float shade = 0.2 * saturate(1.0 - abs(abs(d) - 0.8) / 0.7) * on;
+	float light = 0.3 * k * k * on;
+	float shade = 0.1 * saturate(1.0 - abs(abs(d) - 0.8) / 0.7) * on;
+	light += slatLight * fold * (1.0 - across) * (1.0 - across);
+	shade += slatShade * fold * across * across;
 	colour.rgb = colour.rgb * (1.0 - shade) * (1.0 - light) + light * colour.a;
 	// Soft edges while it turns.
 	float2 inside = (float2(0.5, 0.5) - abs(float2(u, v))) * pixels * float2(cosine, 1.0) / 2.0;

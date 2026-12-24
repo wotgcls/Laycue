@@ -52,14 +52,15 @@ struct SlideSource {
 	bool idle = false;
 	QImage idleBase; // the background alone, when `idle`
 	// What moves while the words are up, each its own picture and texture, redrawn 30 times a second: the
-	// moving colours under the slide, the looping picture beside the words, and the sweeping light on the line.
+	// moving colours under the slide, the looping picture beside the words, and the soft light on the line.
 	PictureLayer backdrop;
 	PictureLayer decor;
 	PictureLayer accent;
-	PictureLayer life; // the light, glow, sparkle or snow over the bar
+	PictureLayer life; // the blinds, light, glow, sparkle or snow over the bar
 	motion::Living living;
 	double animSeconds = 0.0;
 	double animSince = 1.0;
+	double lifeSince = 1.0;
 };
 
 constexpr double kDecorInterval = 1.0 / 30.0;
@@ -233,7 +234,8 @@ void tick(void *data, float seconds)
 				s->idleBase = renderSlide(r);
 			}
 			s->living.prepare(s->base, lifeOf(s->showing.style), QColor::fromRgb(s->showing.style.accent),
-					  QColor::fromRgb(s->showing.style.text));
+					  QColor::fromRgb(s->showing.style.text),
+					  ribWidth(s->showing.style, s->base.height()));
 			s->rerender = false;
 			s->frameOpacity = -1.0;
 		}
@@ -259,6 +261,7 @@ void tick(void *data, float seconds)
 		if (isAnimated(now.style) && hasWords(now) && s->opacity > 0.0) {
 			s->animSeconds += std::max(0.0, double(seconds));
 			s->animSince += std::max(0.0, double(seconds));
+			s->lifeSince += std::max(0.0, double(seconds));
 			if (s->animSince >= kDecorInterval || s->opacity < 1.0 ||
 			    (s->decor.frame.isNull() && s->backdrop.frame.isNull() && s->life.frame.isNull())) {
 				s->animSince = 0.0;
@@ -277,10 +280,13 @@ void tick(void *data, float seconds)
 					s->backdrop.set(renderBackdrop(now.style, s->animSeconds, W, H, 0.25,
 								       s->opacity),
 							backBox);
-				if (s->living.empty())
+				if (s->living.empty()) {
 					s->life.clear();
-				else
+				} else if (s->lifeSince >= s->living.interval() || s->opacity < 1.0 ||
+					   s->life.frame.isNull()) {
+					s->lifeSince = 0.0;
 					s->life.set(s->living.frame(s->animSeconds, s->opacity), s->living.box());
+				}
 				const QRect lineBox = accentLineRect(now.style, W, H);
 				if (lineBox.isEmpty())
 					s->accent.clear();
@@ -329,7 +335,7 @@ void render(void *data, gs_effect_t *effect)
 		gs_draw_sprite(s->texture, 0, w, h);
 		s->life.draw(image);
 		s->decor.draw(image);
-		s->accent.draw(image); // the sweeping light rides exactly on the line
+		s->accent.draw(image); // the soft light rides exactly on the line
 	} catch (...) {
 		obs_log(LOG_ERROR, "Slide source: could not draw");
 	}

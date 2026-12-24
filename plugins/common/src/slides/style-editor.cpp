@@ -44,6 +44,8 @@ constexpr int kFontRows[3][3] = {
 constexpr const char *kFontNames[kFontCount] = {"Outfit", "Barlow",  "Condensed", "Baskerville", "Bebas",
 						"Anton",  "Archivo", "Playfair",  "Cormorant"};
 
+constexpr int kLifeRow = 4; // movements in the first of the two rows
+
 QWidget *row(QWidget *parent, QHBoxLayout *&layout)
 {
 	auto *w = new QWidget(parent);
@@ -257,17 +259,17 @@ StyleEditor::StyleEditor(const Options &options, QWidget *parent) : QWidget(pare
 		(half == 0 ? texture_ : texture2_) = seg;
 	}
 
-	// What keeps moving while it is up. (The names are in the order of motion::Life.)
+	// What keeps moving while it is up.
 	v->addWidget(innerLabel(this, lt("Laycue.Life"), 11, 600, color::textTertiary));
-	static const char *const lives[motion::kLifeCount] = {"Laycue.Life.Auto",    "Laycue.Life.Off",
-							      "Laycue.Life.Light",   "Laycue.Life.Glow",
-							      "Laycue.Life.Sparkle", "Laycue.Life.Snow"};
 	for (int half = 0; half < 2; ++half) {
 		auto *seg = new Segmented(this);
-		seg->setItems({lt(lives[half * 3]), lt(lives[half * 3 + 1]), lt(lives[half * 3 + 2])});
+		QStringList names;
+		for (int i = half * kLifeRow; i < std::min((half + 1) * kLifeRow, motion::kLifeCount); ++i)
+			names << lt(motion::lifeKey(motion::kLifeOrder[i]));
+		seg->setItems(names);
 		seg->setAccessibleName(lt("Laycue.Life"));
 		connect(seg, &Segmented::changed, this, [this, half](int index) {
-			style_.life = half * 3 + index;
+			style_.life = int(motion::kLifeOrder[half * kLifeRow + index]);
 			emitChanged();
 		});
 		v->addWidget(seg);
@@ -466,8 +468,11 @@ void StyleEditor::refresh()
 	if (label_->text().toStdString() != style_.label)
 		label_->setText(QString::fromStdString(style_.label));
 	direction_->setCurrent(style_.direction);
-	life_->setCurrent(style_.life < 3 ? style_.life : -1);
-	life2_->setCurrent(style_.life >= 3 ? style_.life - 3 : -1);
+	int place = 0;
+	while (place + 1 < motion::kLifeCount && int(motion::kLifeOrder[place]) != style_.life)
+		++place;
+	life_->setCurrent(place < kLifeRow ? place : -1);
+	life2_->setCurrent(place >= kLifeRow ? place - kLifeRow : -1);
 	texture_->setCurrent(style_.texture < 4 ? style_.texture : -1);
 	texture2_->setCurrent(style_.texture >= 4 ? style_.texture - 4 : -1);
 	fill_->setCurrent(style_.fill);

@@ -70,19 +70,22 @@ edges, so the margin is the same whatever the words are. Changing it while a tit
 
 ## Movement while it is up
 
-Many templates keep moving after they have come in: a light that passes, a soft glow, or sparkles. **Customize → While it is up** offers Still, Light, Glow, Sparkle and Snow for each title. The words never move, and the light is held back where it would make them harder to read. Bible and Songs looks have the same choice in their look editor. (`common/src/motion/living.*`)
+Most bars keep moving, very quietly, after they have come in. The standard movement is **Blinds**: thin upright slats fold a little and open again, like a window blind, one just after the other, and then rest (13 seconds a round). It suits itself to the design: the slats fall on a ribbed bar's own ribs, lean on a slanted bar, are finer on a thin bar, and are fainter behind the words. A few designs use Glow or Sparkle; words without a bar, notes and codes to scan stay still.
+
+**Customize → While it is up** offers Still, Blinds, Light, Glow, Sparkle and Snow for each title. Bible and Songs looks have the same choice in their look editor, where *Automatic* means Blinds on a bar and still on a full screen of words, unless the texture has its own movement. Light is a faint one that crosses every 14 seconds. (`common/src/motion/living.*`, `blinds.hpp`)
 
 ## Logo animations
 
-Five templates in the Live category show a logo the way TV channels do. The logo is at rest most of the time:
+Six templates in the Live category show a logo the way TV channels do. The logo is at rest most of the time:
 
 - **Logo Still**: no movement.
-- **Logo Light Swipe**: a light crosses it every 8 seconds. It has a soft dark edge, so it shows on a white logo too.
+- **Logo Blinds**: it folds and opens once in thin slats, every 14 seconds.
+- **Logo Faint Light**: a faint light crosses it every 14 seconds.
 - **Logo Slow Turn**: it turns once every 14 seconds. Words never show backwards.
-- **Logo Wipe On**: it wipes on, then stays.
+- **Logo Wipe On**: it wipes on, then moves like Logo Blinds.
 - **Logo and Name**: for a logo with two parts. Choose the picture, press *Set logo parts...* and drag the line to where the mark ends and the name begins. The name slides out from behind the mark.
 
-The older ones (pulse, float, flip, ripple, hop, orbit, water, glass) are gone. A saved title that used one shows Light Swipe or Slow Turn instead. The timing is in `common/src/motion/logo-motion.hpp`, shared with the logo in Laycue Slides.
+The older ones (pulse, float, flip, ripple, hop, orbit, water, glass) are gone. A saved title that used one shows Blinds or Slow Turn instead. The timing is in `common/src/motion/logo-motion.hpp` and `blinds.hpp`, shared with the logo in Laycue Slides.
 
 ## Custom templates
 A custom template stores only the fields the operator changed (colours, size, position, hold time) over a base

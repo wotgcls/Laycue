@@ -188,7 +188,7 @@ void CustomizePage::rebuild()
 	const TitleTemplate t = resolve(*base, o_);
 
 	const auto group = [&](const QString &title) -> QVBoxLayout * {
-		layout->addWidget(innerLabel(controls_, title.toUpper(), 11, 700, color::textTertiary));
+		layout->addWidget(page::label(controls_, title.toUpper(), 11, 700, color::textTertiary));
 		auto *card = new Surface(1, controls_);
 		auto *v = new QVBoxLayout(card);
 		v->setSpacing(size::gapSmall + 2);
@@ -360,17 +360,31 @@ void CustomizePage::rebuild()
 		v->addWidget(out);
 		if (!isContinuous(t)) { // those always move already
 			v->addWidget(innerLabel(controls_, lt("Laycue.Life"), 12, 600, color::textSecondary));
-			auto *life = new Segmented(controls_);
-			life->setItems({lt("Laycue.Life.Off"), lt("Laycue.Life.Light"), lt("Laycue.Life.Glow"),
-					lt("Laycue.Life.Sparkle"), lt("Laycue.Life.Snow")});
-			life->setCurrent(std::max(0, int(t.life) - 1)); // the names are in the order of motion::Life
-			connect(life, &Segmented::changed, this, [this](int i) {
-				o_.hasLife = true;
-				o_.life = motion::Life(i + 1);
-				refreshPreview();
-				preview_->play();
-			});
-			v->addWidget(life);
+			// "Automatic" is left out: each title already shows what it does.
+			constexpr int kRow = 3, kOffered = motion::kLifeCount - 1;
+			for (int row = 0; row * kRow < kOffered; ++row) {
+				auto *life = new Segmented(controls_);
+				QStringList names;
+				int current = -1;
+				for (int i = 0; i < kRow; ++i) {
+					const motion::Life kind = motion::kLifeOrder[1 + row * kRow + i];
+					names << lt(motion::lifeKey(kind));
+					if (kind == t.life)
+						current = i;
+				}
+				life->setItems(names);
+				life->setCurrent(current);
+				life->setAccessibleName(lt("Laycue.Life"));
+				lives_[row] = life;
+				connect(life, &Segmented::changed, this, [this, row](int i) {
+					o_.hasLife = true;
+					o_.life = motion::kLifeOrder[1 + row * kRow + i];
+					lives_[1 - row]->setCurrent(-1);
+					refreshPreview();
+					preview_->play();
+				});
+				v->addWidget(life);
+			}
 		}
 	}
 

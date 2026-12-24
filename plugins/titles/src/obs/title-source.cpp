@@ -310,7 +310,10 @@ void tick(void *data, float seconds)
 
 		const bool wasShowing = s->showing;
 		const bool wasPlaying = s->clock.visible();
+		const bool wasMoving = s->clock.animating();
 		s->clock.advance(seconds);
+		if (wasMoving && !s->clock.animating())
+			s->dirty = true; // it has just arrived: draw it whole once, and start what moves on it
 		if (wasPlaying && !s->clock.visible())
 			s->armed = false; // it finished leaving: it does not come back by itself
 		const bool still = s->armed && !live && !s->clock.visible(); // cued: drawn fully on, no animation
@@ -335,7 +338,7 @@ void tick(void *data, float seconds)
 				return;
 			s->lifeSeconds += std::max(0.0f, seconds);
 			s->lifeSince += std::max(0.0f, seconds);
-			if (s->lifeSince >= 1.0 / 30.0) {
+			if (s->lifeSince >= s->living.interval()) {
 				s->lifeSince = 0.0;
 				s->life.set(s->living.frame(s->lifeSeconds, std::min(1.0, s->lifeSeconds / 0.6)),
 					    s->living.box());
@@ -369,7 +372,7 @@ void tick(void *data, float seconds)
 			};
 			s->living.prepare(rendered.image, s->tpl.life,
 					  colour(s->useAccent ? s->accent : s->tpl.palette.accent),
-					  colour(s->tpl.palette.text));
+					  colour(s->tpl.palette.text), rendered.ribs);
 		} else {
 			s->living.clear(); // the bar is on its way in or out: nothing rides on it
 			s->life.clear();

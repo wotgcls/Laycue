@@ -1,11 +1,15 @@
 #include "motion/living.hpp"
 
+#include "motion/blinds.hpp"
+
 #include <QLinearGradient>
 #include <QPainter>
 #include <QRadialGradient>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <vector>
 
 namespace laycue::motion {
 
@@ -13,9 +17,8 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kMostPixels = 160000; // the layer is made smaller than the bar until it fits in this
-constexpr double kCrossEvery = 8.0;    // seconds between two lights over the whole bar
-constexpr double kCrossTakes = 2.0;
-constexpr double kRunTakes = 3.6; // the light along the accents
+constexpr double kCrossEvery = 14.0;   // seconds between two lights over the bar
+constexpr double kCrossTakes = 4.5;
 
 // 1 when the two colours are the same, 0 when they are clearly different.
 double alike(QRgb a, QRgb b)
@@ -72,9 +75,39 @@ void band(QPainter &p, const QSize &size, double x, double half, double strength
 	p.fillRect(QRect(QPoint(0, 0), size), g);
 }
 
+// How much the design leans: how far its ends move to the right per pixel down. 0 for an upright or a rounded one.
+double leanOf(const QImage &shape)
+{
+	const int h = shape.height(), w = shape.width();
+	const auto ends = [&](double at, int &from, int &to) {
+		const auto *line =
+			reinterpret_cast<const QRgb *>(shape.constScanLine(std::clamp(int(h * at), 0, h - 1)));
+		from = w;
+		to = -1;
+		for (int x = 0; x < w; ++x) {
+			if (qAlpha(line[x]) > 90) {
+				from = std::min(from, x);
+				to = x;
+			}
+		}
+		return to > from;
+	};
+	int l1, r1, l2, r2, l3, r3;
+	if (h < 12 || !ends(0.2, l1, r1) || !ends(0.5, l2, r2) || !ends(0.8, l3, r3))
+		return 0.0;
+	const auto slope = [&](int a, int b, int c) {
+		const double s = (c - a) / (0.6 * h);
+		const bool straight = std::fabs(b - (a + c) / 2.0) <= 1.5; // a tab or a step is not a slant
+		return straight && std::fabs(s) > 0.08 && std::fabs(s) < 0.8 ? s : 0.0;
+	};
+	const double left = slope(l1, l2, l3), right = slope(r1, r2, r3);
+	// Only when both ends lean the same way: one cut or curved end does not make the bar lean.
+	return left * right > 0.0 ? (left + right) / 2.0 : 0.0;
+}
+
 } // namespace
 
-void Living::prepare(const QImage &still, Life life, const QColor &accent, const QColor &words)
+void Living::prepare(const QImage &still, Life life, const QColor &accent, const QColor &words, double ribs)
 {
 	clear();
 	if (life == Life::Auto || life == Life::Off || still.width() < 32 || still.height() < 16)
@@ -143,10 +176,19 @@ void Living::prepare(const QImage &still, Life life, const QColor &accent, const
 				const double close = std::min(1.0, qAlpha(words1[x]) / 255.0 * 6.0);
 				keep = 1.0 - close * std::min(0.75, brightness(from[x]) * 2.6);
 			}
+			// Quieter behind the words, and no slats on the soft shadow around the bar.
+			keep *= 1.0 - 0.5 * std::min(1.0, qAlpha(words1[x]) / 255.0 * 4.0);
+			if (life == Life::Blinds)
+				keep *= std::clamp((qAlpha(from[x]) - 50) / 60.0, 0.0, 1.0);
 			to[x] = qRgba(0, 0, 0, int(qAlpha(to[x]) * keep));
 			run[x] = qRgba(0, 0, 0, int(qAlpha(run[x]) * keep * (1.0 - 0.6 * qAlpha(thick1[x]) / 255.0)));
 		}
 	}
+	const double small1 = size.width() / double(box.width());
+	const double tall = size.height();
+	slat_ = std::max(4.0, ribs > 0.0 ? ribs * small1 : std::clamp(tall * 0.2, 18.0 * unit, 38.0 * unit));
+	first_ = (left - box.left()) * small1;
+	lean_ = life == Life::Blinds ? leanOf(part) : 0.0;
 	life_ = life;
 	accent_ = accent;
 	box_ = box;
@@ -154,6 +196,33 @@ void Living::prepare(const QImage &still, Life life, const QColor &accent, const
 	shape_ = shape;
 	if (accentAmount > 255.0 * 12)
 		accents_ = accents;
+}
+
+// Every row is the same row, moved a little when the slats lean: it is worked out once and copied.
+QImage Living::blinds(double seconds) const
+{
+	const int w = shape_.width(), h = shape_.height();
+	const int side = int(std::ceil(std::fabs(lean_) * h)) + 1;
+	std::vector<QRgb> row(size_t(w + 2 * side));
+	const double time = blindsTime(seconds, kBlindsEvery, kBlindsTake);
+	double fold = 0.0;
+	double lastSlat = -1e9;
+	for (size_t i = 0; i < row.size(); ++i) {
+		const double at = (double(i) - side + 0.5 - first_) / slat_, slat = std::floor(at);
+		if (slat != lastSlat) {
+			fold = foldAt(time, std::clamp((slat + 0.5) * slat_ / w, 0.0, 1.0));
+			lastSlat = slat;
+		}
+		const double light = slatLight(fold, at - slat), shade = slatShade(fold, at - slat);
+		const int white = int(std::lround(255.0 * light * (1.0 - shade)));
+		row[i] = qRgba(white, white, white, int(std::lround(255.0 * (1.0 - (1.0 - light) * (1.0 - shade)))));
+	}
+	QImage image(w, h, QImage::Format_ARGB32_Premultiplied);
+	for (int y = 0; y < h; ++y) {
+		const int moved = std::clamp(side - int(std::lround(lean_ * (y - h / 2.0))), 0, 2 * side);
+		std::memcpy(image.scanLine(y), row.data() + moved, size_t(w) * sizeof(QRgb));
+	}
+	return image;
 }
 
 QImage Living::frame(double seconds, double opacity) const
@@ -170,8 +239,11 @@ QImage Living::frame(double seconds, double opacity) const
 	const QColor bright =
 		QColor::fromRgb((accent_.red() + 255) / 2, (accent_.green() + 255) / 2, (accent_.blue() + 255) / 2);
 	switch (life_) {
+	case Life::Blinds:
+		p.drawImage(0, 0, blinds(seconds));
+		break;
 	case Life::Glow: {
-		const QColor colours[3] = {withAlpha(accent_, 0.42), withAlpha(bright, 0.26), withAlpha(accent_, 0.34)};
+		const QColor colours[3] = {withAlpha(accent_, 0.24), withAlpha(bright, 0.15), withAlpha(accent_, 0.20)};
 		const double reach = std::clamp(w * 0.24, h * 0.8, h * 3.0);
 		for (int i = 0; i < 3; ++i) {
 			const QPointF at(w * (0.5 + 0.48 * std::sin(seconds * (0.31 + 0.07 * i) + i * 2.2)),
@@ -231,26 +303,23 @@ QImage Living::frame(double seconds, double opacity) const
 		const double t = std::fmod(seconds, kCrossEvery);
 		if (t < kCrossTakes) {
 			const double u = t / kCrossTakes, eased = u * u * (3.0 - 2.0 * u);
-			const double half = std::clamp(w * 0.09, h * 0.5, h * 1.6);
-			band(p, size, -2 * half + (w + 4 * half) * eased, half, 0.34);
+			const double half = std::clamp(w * 0.16, h * 0.7, h * 2.4);
+			band(p, size, -2 * half + (w + 4 * half) * eased, half, 0.13);
 		}
 		break;
 	}
 	}
 	cutTo(p, shape_);
 	p.end();
-	if ((life_ == Life::Light || life_ == Life::Glow) && !accents_.isNull()) {
-		QImage run(size, QImage::Format_ARGB32_Premultiplied);
-		run.fill(Qt::transparent);
+	if (life_ == Life::Glow && !accents_.isNull()) { // the lines breathe with the glow
+		QImage lines(size, QImage::Format_ARGB32_Premultiplied);
+		lines.fill(withAlpha(Qt::white, 0.12 - 0.12 * std::cos(seconds * 0.7)));
 		{
-			QPainter r(&run);
-			const double half = std::max(w * 0.12, 24.0 * unit_);
-			const double u = std::fmod(seconds, kRunTakes) / kRunTakes;
-			band(r, size, -half + (w + 2 * half) * u, half, 0.75);
+			QPainter r(&lines);
 			cutTo(r, accents_);
 		}
 		QPainter o(&image);
-		o.drawImage(0, 0, run);
+		o.drawImage(0, 0, lines);
 	}
 	if (opacity < 1.0) {
 		QPainter o(&image);

@@ -1,5 +1,6 @@
 #include "obs/logo-motion-filter.hpp"
 
+#include "motion/blinds.hpp"
 #include "motion/logo-motion.hpp"
 
 #include <graphics/vec2.h>
@@ -42,7 +43,7 @@ gs_effect_t *effect()
 void update(void *data, obs_data_t *settings)
 {
 	auto *f = static_cast<Filter *>(data);
-	f->motion = int(obs_data_get_int(settings, kLogoMotionKey));
+	f->motion = logoMotionIn(settings);
 	f->seconds = 0.0; // it moves a second after it was chosen, so the choice can be seen
 }
 
@@ -62,7 +63,10 @@ void destroy(void *data)
 void tick(void *data, float seconds)
 {
 	auto *f = static_cast<Filter *>(data);
-	const double every = f->motion == int(LogoMotion::Turn) ? motion::kTurnEvery : motion::kSwipeEvery;
+	const int kind = f->motion;
+	const double every = kind == int(LogoMotion::Blinds) ? motion::kLogoBlindsEvery
+			     : kind == int(LogoMotion::Turn) ? motion::kTurnEvery
+							     : motion::kSwipeEvery;
 	f->seconds = std::fmod(f->seconds + seconds, every);
 }
 
@@ -79,11 +83,15 @@ void render(void *data, gs_effect_t *)
 	const double h = target ? obs_source_get_base_height(target) : 0;
 	motion::Glint glint;
 	double angle = 0.0;
+	double blinds = -1.0; // at rest
 	if (f->motion == int(LogoMotion::Swipe))
 		glint = motion::glintAt(f->seconds, w, h);
 	else if (f->motion == int(LogoMotion::Turn) && w > 0 && h > 0)
 		angle = motion::facing(motion::turnAt(f->seconds));
-	const bool moves = glint.on || std::fabs(angle) > 1e-4;
+	else if (f->motion == int(LogoMotion::Blinds))
+		blinds = motion::blindsTime(f->seconds, motion::kLogoBlindsEvery, motion::kLogoBlindsTake);
+	const bool folds = blinds > 0.0 && blinds < 1.0;
+	const bool moves = glint.on || folds || std::fabs(angle) > 1e-4;
 	gs_effect_t *e = moves ? effect() : nullptr;
 	if (!e || !obs_source_process_filter_begin(f->source, GS_RGBA, OBS_ALLOW_DIRECT_RENDERING)) {
 		if (!moves || !e)
@@ -98,6 +106,12 @@ void render(void *data, gs_effect_t *)
 	setFloat(e, "sine", std::sin(angle));
 	setFloat(e, "distanceToEye", motion::kTurnDistance);
 	setFloat(e, "shadeEdgeOn", motion::kTurnShade);
+	setFloat(e, "slats", motion::logoSlats(w, h));
+	setFloat(e, "blindsTime", folds ? blinds : 0.0);
+	setFloat(e, "blindsLag", motion::kBlindsLag);
+	setFloat(e, "slatLight", motion::kSlatLight);
+	setFloat(e, "slatShade", motion::kSlatShade);
+	setFloat(e, "slatFold", motion::kLogoFold);
 	vec2 pixels;
 	vec2_set(&pixels, float(w), float(h));
 	gs_effect_set_vec2(gs_effect_get_param_by_name(e, "pixels"), &pixels);
@@ -110,6 +124,15 @@ const char *displayName(void *)
 }
 
 } // namespace
+
+int logoMotionIn(obs_data_t *settings)
+{
+	const int motion = int(obs_data_get_int(settings, kLogoMotionKey));
+	// Every logo used to be given the light by itself. One that was not chosen by hand since then folds instead.
+	if (motion == int(LogoMotion::Swipe) && !obs_data_get_bool(settings, kLogoMotionChosen))
+		return int(LogoMotion::Blinds);
+	return motion;
+}
 
 void registerLogoMotion()
 {

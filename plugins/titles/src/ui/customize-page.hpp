@@ -8,6 +8,10 @@
 
 #include <string>
 
+namespace laycue::ui {
+class Segmented;
+}
+
 namespace laycue::titles::ui {
 
 class TitlePreview;
@@ -32,6 +36,7 @@ private:
 	const Library &library_;
 	TitlePreview *preview_ = nullptr;
 	QWidget *controls_ = nullptr;
+	laycue::ui::Segmented *lives_[2] = {};
 };
 
 } // namespace laycue::titles::ui

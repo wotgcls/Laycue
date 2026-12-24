@@ -2,6 +2,7 @@
 
 #include "core/easing.hpp"
 #include "core/qr.hpp"
+#include "motion/blinds.hpp"
 #include "motion/logo-motion.hpp"
 #include "render/brand-icons.hpp"
 
@@ -2301,6 +2302,48 @@ void paintGlint(QImage &layer, const motion::Glint &g)
 	q.fillRect(layer.rect(), light);
 }
 
+// The slats of a blind over a logo: each folds a little and opens again.
+void paintBlinds(QImage &layer, double time)
+{
+	if (time <= 0.0 || time >= 1.0)
+		return;
+	const QImage from = layer.copy();
+	const int w = layer.width(), slats = motion::logoSlats(w, layer.height());
+	struct Column {
+		int left;
+		double right, light, shade;
+	};
+	std::vector<Column> columns(static_cast<size_t>(w));
+	for (int x = 0; x < w; ++x) {
+		const double at = (x + 0.5) / w * slats, slat = std::floor(at), across = at - slat;
+		const double fold = motion::foldAt(time, (slat + 0.5) / slats);
+		const double seen =
+			std::clamp(x + (across - 0.5) / slats * motion::kLogoFold * fold * w, 0.0, double(w - 1));
+		const int left = std::min(int(seen), std::max(0, w - 2));
+		columns[size_t(x)] = {left, seen - left, motion::slatLight(fold, across),
+				      motion::slatShade(fold, across)};
+	}
+	for (int y = 0; y < layer.height(); ++y) {
+		const auto *in = reinterpret_cast<const QRgb *>(from.constScanLine(y));
+		auto *out = reinterpret_cast<QRgb *>(layer.scanLine(y));
+		for (int x = 0; x < w; ++x) {
+			const Column &c = columns[size_t(x)];
+			const QRgb a = in[c.left], b = in[std::min(c.left + 1, w - 1)];
+			const auto mix = [&c](int p, int q) {
+				return p + (q - p) * c.right;
+			};
+			const double alpha = mix(qAlpha(a), qAlpha(b));
+			const auto lit = [&](double v) {
+				return std::clamp(
+					int(std::lround(v * (1.0 - c.shade) * (1.0 - c.light) + c.light * alpha)), 0,
+					int(std::lround(alpha)));
+			};
+			out[x] = qRgba(lit(mix(qRed(a), qRed(b))), lit(mix(qGreen(a), qGreen(b))),
+				       lit(mix(qBlue(a), qBlue(b))), int(std::lround(alpha)));
+		}
+	}
+}
+
 double logoSeconds(const Ctx &c)
 {
 	return logoPhase(c) * c.t.pulseSeconds;
@@ -2321,7 +2364,21 @@ void logoStill(Ctx &c)
 	drawLogoLayer(c, box, logoLayer(c, logoImage(c.x.logoPath), box), c.part(0.0, 0.6));
 }
 
-// Light Swipe: now and then a light passes over the logo.
+double logoBlindsTime(const Ctx &c)
+{
+	return motion::blindsTime(logoSeconds(c), motion::kLogoBlindsEvery, motion::kLogoBlindsTake);
+}
+
+// Blinds: now and then the logo folds and opens in thin slats.
+void logoBlinds(Ctx &c)
+{
+	const QRectF box = logoBox(c);
+	QImage layer = logoLayer(c, logoImage(c.x.logoPath), box);
+	paintBlinds(layer, logoBlindsTime(c));
+	drawLogoLayer(c, box, layer, c.part(0.0, 0.6));
+}
+
+// Faint Light: now and then a light passes over the logo.
 void logoSweep(Ctx &c)
 {
 	const QRectF box = logoBox(c);
@@ -2330,7 +2387,7 @@ void logoSweep(Ctx &c)
 	drawLogoLayer(c, box, layer, c.part(0.0, 0.6));
 }
 
-// Wipe On: a soft edge draws the logo in from the left once; after that it is a Light Swipe.
+// Wipe On: a soft edge draws the logo in from the left once; after that it moves like Blinds.
 void logoReveal(Ctx &c)
 {
 	const QRectF box = logoBox(c);
@@ -2346,7 +2403,7 @@ void logoReveal(Ctx &c)
 		q.setCompositionMode(QPainter::CompositionMode_DestinationIn);
 		q.fillRect(layer.rect(), mask);
 	} else {
-		paintGlint(layer, motion::glintAt(logoSeconds(c), layer.width(), layer.height()));
+		paintBlinds(layer, logoBlindsTime(c));
 	}
 	drawLogoLayer(c, box, layer, 1.0);
 }
@@ -3060,7 +3117,7 @@ void logoLockup(Ctx &c)
 	c.p.drawImage(dstW.translated(dir * travel * s), img, srcW);
 	c.p.restore();
 
-	// While the mark is alone, a light passes over it.
+	// While the mark is alone, it folds and opens once.
 	const double scale = c.p.transform().m11();
 	QImage layer(std::max(1, int(std::ceil(dstM.width() * scale))),
 		     std::max(1, int(std::ceil(dstM.height() * scale))), QImage::Format_ARGB32_Premultiplied);
@@ -3070,9 +3127,7 @@ void logoLockup(Ctx &c)
 		q.setRenderHint(QPainter::SmoothPixmapTransform, true);
 		q.drawImage(QRectF(0, 0, layer.width(), layer.height()), img, srcM);
 	}
-	if (ph > 0.5 && ph < 0.75)
-		paintGlint(layer,
-			   motion::glintAt(motion::kLogoRestFirst + (ph - 0.5) * 6.0, layer.width(), layer.height()));
+	paintBlinds(layer, (ph - 0.42) / 0.4);
 	c.p.drawImage(dstM, layer);
 	c.p.restore();
 }
@@ -3638,6 +3693,8 @@ void drawRibs(QPainter &p, const QRectF &area, double rib, double strength)
 	}
 }
 
+constexpr double kRibWidth = 38;
+
 void ribbedName(Ctx &c)
 {
 	const double h = 138, padX = c.pad(56);
@@ -3661,8 +3718,8 @@ void ribbedName(Ctx &c)
 	g.setColorAt(1.0, blend(c.panel, c.shape2, 0.6));
 	c.p.fillRect(whole, g);
 	// The ribs start where the words end, so the name always sits on a plain colour.
-	const double from = std::min(w * 0.42, padX + textWidth(f1, name) + 30);
-	drawRibs(c.p, QRectF(kLeft + from, whole.top(), w - from, h), 38, 1.0);
+	const double from = std::ceil(std::min(w * 0.42, padX + textWidth(f1, name) + 30) / kRibWidth) * kRibWidth;
+	drawRibs(c.p, QRectF(kLeft + from, whole.top(), w - from, h), kRibWidth, 1.0);
 	const QPointF light(kLeft + w * 0.90, whole.bottom());
 	QRadialGradient glow(light, h * 1.15);
 	QColor lit = c.shape2.lighter(120);
@@ -3880,6 +3937,7 @@ const std::vector<StyleInfo> &styles()
 		{"network-breaking", networkBreaking},
 		{"angular-logo", angularLogo},
 		{"logo-still", logoStill},
+		{"logo-blinds", logoBlinds},
 		{"logo-sweep", logoSweep},
 		{"logo-spin", logoSpin},
 		{"logo-reveal", logoReveal},
@@ -4134,6 +4192,7 @@ RenderedTitle renderImpl(const FontSet &fonts, const RenderRequest &request, boo
 
 		result.image = std::move(image);
 		result.x = 0;
+		result.ribs = request.tpl.id == "ribbed-name" ? kRibWidth * scale * size : 0.0;
 		result.y = request.tpl.anchorTop ? 0 : request.canvasHeight - pixelH;
 	} catch (...) {
 		result.image = QImage();

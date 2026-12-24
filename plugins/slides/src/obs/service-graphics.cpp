@@ -194,6 +194,7 @@ void applyMotion(obs_source_t *source, int motion)
 	}
 	OBSDataAutoRelease settings = obs_data_create();
 	obs_data_set_int(settings, kLogoMotionKey, motion);
+	obs_data_set_bool(settings, kLogoMotionChosen, true);
 	if (filter) {
 		obs_source_update(filter, settings);
 		return;
@@ -221,7 +222,7 @@ Graphic read(obs_source_t *source)
 	OBSSourceAutoRelease filter = motionFilter(source);
 	if (filter) {
 		OBSDataAutoRelease motion = obs_source_get_settings(filter);
-		g.motion = int(obs_data_get_int(motion, kLogoMotionKey));
+		g.motion = logoMotionIn(motion);
 	}
 	return g;
 }
@@ -294,7 +295,7 @@ std::string addGraphic(const std::string &file, const std::string &name, int pla
 	obs_data_set_bool(data, kEverywhere, everywhere);
 	obs_data_set_bool(data, kOn, true);
 	if (!moving && place != int(Place::FullFrame))
-		applyMotion(source, int(motion::LogoMotion::Swipe));
+		applyMotion(source, int(motion::LogoMotion::Blinds));
 	const Graphic g = read(source);
 	if (!putInLive(source, g))
 		return std::string();
@@ -342,7 +343,7 @@ void placeGraphic(const std::string &name, int place, int size)
 	obs_data_set_int(data, kPlace, place);
 	obs_data_set_int(data, kSize, size);
 	if (place == int(Place::FullFrame) && read(source).motion == int(motion::LogoMotion::Turn))
-		applyMotion(source, int(motion::LogoMotion::Swipe)); // a whole screen does not turn
+		applyMotion(source, int(motion::LogoMotion::Blinds)); // a whole screen does not turn
 	eachScene([&](obs_scene_t *scene, obs_source_t *) {
 		if (obs_sceneitem_t *item = obs_scene_find_source(scene, name.c_str()))
 			applyPlace(item, place, size);
