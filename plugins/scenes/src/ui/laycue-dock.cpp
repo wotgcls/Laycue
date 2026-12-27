@@ -330,7 +330,6 @@ QWidget *LaycueDock::buildHome()
 	insideLayout_->setContentsMargins(0, 0, 0, 0);
 	insideLayout_->setSpacing(size::gapSmall);
 	insideBar_->hide();
-	stageLayout->addWidget(insideBar_);
 
 	// While a layout that follows the speaker is live: a switch to hold the frame still.
 	followBar_ = new QWidget(stage_);
@@ -348,7 +347,6 @@ QWidget *LaycueDock::buildHome()
 	followLabel->setWordWrap(true);
 	followRow->addWidget(followLabel, 1);
 	followBar_->hide();
-	stageLayout->addWidget(followBar_);
 
 	// Cut (instant) and Go Live (OBS transition)
 	auto *buttons = new QHBoxLayout();
@@ -371,6 +369,9 @@ QWidget *LaycueDock::buildHome()
 	transitionButton_->setToolTip(text("Laycue.Transition.ChooseTip"));
 	connect(transitionButton_, &QAbstractButton::clicked, this, &LaycueDock::pickTransition);
 	stageLayout->addWidget(transitionButton_);
+	// Under the buttons, so Cut and Go Live never move when the live scene has these and the next one does not.
+	stageLayout->addWidget(insideBar_);
+	stageLayout->addWidget(followBar_);
 
 	// The tabs: one raised surface holding whichever tab is showing.
 	auto *tabSurface = new Surface(1, home);
