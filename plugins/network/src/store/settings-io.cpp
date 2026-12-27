@@ -86,6 +86,7 @@ Settings loadSettings()
 		s.testServer = str(obs_data_get_string(root, "server"));
 		s.testConsent = obs_data_get_bool(root, "consent");
 		s.testSeconds = int(obs_data_get_int(root, "testSeconds"));
+		s.restart = obs_data_get_bool(root, "restart");
 		s.youtubeChannel = str(obs_data_get_string(root, "youtube"));
 		{
 			OBSDataAutoRelease last = obs_data_get_obj(root, "last");
@@ -142,6 +143,7 @@ bool saveSettings(const Settings &s)
 		obs_data_set_string(root, "server", s.testServer.c_str());
 		obs_data_set_bool(root, "consent", s.testConsent);
 		obs_data_set_int(root, "testSeconds", s.testSeconds);
+		obs_data_set_bool(root, "restart", s.restart);
 		obs_data_set_string(root, "youtube", s.youtubeChannel.c_str());
 		{
 			OBSDataAutoRelease last = obs_data_create();

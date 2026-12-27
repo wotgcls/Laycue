@@ -13,6 +13,7 @@
 
 #include <QElapsedTimer>
 #include <QObject>
+#include <QTcpSocket>
 #include <QTimer>
 
 #include <deque>
@@ -36,7 +37,10 @@ enum class GuardEvent {
 	Stalled,
 	Flowing,
 	EndedOnYouTube,
-	BackOnYouTube
+	BackOnYouTube,
+	Restarting, // OBS stopped by itself and Laycue will press Start again
+	Restarted,
+	RestartGaveUp
 };
 
 class Session : public QObject {
@@ -61,8 +65,11 @@ public:
 	// Stream Guard: what the public live page said last, and when (seconds since 1970, 0: not asked yet).
 	LiveState liveState() const { return watch_.state(); }
 	long long liveCheckedAt() const { return liveCheckedAt_; }
-	void shutDown();      // OBS is closing: stop listening
-	void checkLivePage(); // now, whether streaming or not
+	void shutDown(); // OBS is closing: stop listening
+	bool restarting() const { return restart_.planned(); }
+	void cancelRestart();                        // the operator took over
+	void noteStarting() { sinceStart_.start(); } // OBS is connecting, whoever pressed Start
+	void checkLivePage();                        // now, whether streaming or not
 
 	// Forget the levels the controller learned were too high ("try full bitrate").
 	void tryFullBitrate();
@@ -84,6 +91,8 @@ private:
 	void engageController(int videoKbps);
 	void onOutputEvent(OutputEvent event, int code, const QString &detail);
 	void onLiveAnswer(LiveState state);
+	void restartTick();
+	void tryRestart();
 
 	Settings settings_;
 	QTimer timer_;
@@ -110,6 +119,11 @@ private:
 	LiveWatch watch_;
 	StallWatch stall_;
 	bool wasStalled_ = false;
+	RestartPlan restart_;
+	bool restarted_ = false;   // the stream that is starting was started by Laycue
+	QElapsedTimer sinceStart_; // never press Start again while OBS is still connecting
+	QTcpSocket probe_;         // is the streaming server reachable? Asked before pressing Start
+	int lastSeconds_ = 0;      // how long the stream that just ended ran
 	long long liveCheckedAt_ = 0;
 };
 

@@ -46,6 +46,33 @@ private:
 	int quiet_ = 0;
 };
 
+// OBS gave up on the stream by itself: when should Laycue press Start again? Opt-in, and only for a stream that was
+// really running, so a wrong stream key or a full disk never goes round in circles.
+class RestartPlan {
+public:
+	// `code` is why OBS stopped (OBS_OUTPUT_..., 0: the operator pressed Stop). True when a restart is planned.
+	bool stopped(bool wanted, int code, int secondsStreaming);
+	// Call once a second while planned. True when it is time to try now.
+	bool tick();
+	void cancel();
+	bool planned() const { return wait_ > 0; }
+	int attempts() const { return attempts_; }
+	bool gaveUp() const { return attempts_ >= kMaxAttempts && wait_ <= 0; }
+	static constexpr int kMinSeconds = 20;
+	static constexpr int kMaxAttempts = 40; // about twenty minutes
+
+private:
+	int wait_ = 0;
+	int attempts_ = 0;
+};
+
+// The computer and port in a stream address ("rtmps://a.rtmps.youtube.com:443/live2"). Empty host when there is none.
+struct ServerAddress {
+	std::string host;
+	int port = 0;
+};
+ServerAddress serverAddress(const std::string &url);
+
 // OBS's own connection settings, from the profile.
 struct ConnectionSettings {
 	bool reconnect = true;

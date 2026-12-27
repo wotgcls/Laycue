@@ -37,6 +37,8 @@ struct Settings {
 
 	std::string youtubeChannel; // "@church": its public live page is checked while streaming; empty: never
 
+	bool restart = false; // start the stream again when OBS gives up by itself; off until the operator turns it on
+
 	LastTest last;
 	std::vector<HistoryItem> history; // newest last, at most kMaxHistory
 };

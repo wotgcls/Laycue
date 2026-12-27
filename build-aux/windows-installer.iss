@@ -23,6 +23,9 @@ DisableDirPage=yes
 ; Always install to the plugins folder itself. Without this, an upgrade from the old single-plugin installer
 ; reuses its old folder (plugins\laycue) and the new plugins end up one level too deep for OBS to find.
 UsePreviousAppDir=no
+; Always start from "Everything": Windows would otherwise repeat the ticks of an earlier install, and a panel left
+; out once (or added to the pack later) would silently stay missing after every update.
+UsePreviousSetupType=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible

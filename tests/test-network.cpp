@@ -486,3 +486,39 @@ TEST_CASE("stream guard: finds risky OBS connection settings")
 	CHECK(issues[2] == GuardIssue::BitrateTooHigh);
 	CHECK(!canFix(issues[2]));
 }
+
+TEST_CASE("stream guard: starts again only after a network failure of a stream that ran")
+{
+	RestartPlan p;
+	CHECK(!p.stopped(false, -5, 600)); // switched off
+	CHECK(!p.stopped(true, 0, 600));   // the operator pressed Stop
+	CHECK(!p.stopped(true, -8, 600));  // the encoder failed: trying again would not help
+	CHECK(!p.stopped(true, -7, 600));  // disk full
+	CHECK(!p.stopped(true, -3, 3));    // never really started: a wrong key
+	CHECK(!p.planned());
+	CHECK(p.stopped(true, -5, 600));
+	int tries = 0, seconds = 0;
+	while (p.planned() && seconds < 5000) {
+		++seconds;
+		tries += p.tick() ? 1 : 0;
+	}
+	CHECK(tries == RestartPlan::kMaxAttempts);
+	CHECK(p.gaveUp());
+	CHECK(seconds > 900);
+	CHECK(seconds < 1500);
+	p.cancel();
+	CHECK(!p.gaveUp());
+	CHECK(!p.tick());
+}
+
+TEST_CASE("stream guard: finds the server in a stream address")
+{
+	CHECK(serverAddress("rtmps://a.rtmps.youtube.com:443/live2").host == "a.rtmps.youtube.com");
+	CHECK(serverAddress("rtmps://a.rtmps.youtube.com:443/live2").port == 443);
+	CHECK(serverAddress("rtmp://a.rtmp.youtube.com/live2").port == 1935);
+	CHECK(serverAddress("rtmp://127.0.0.1:1940/live").port == 1940);
+	CHECK(serverAddress("srt://x:9000").host.empty());
+	CHECK(serverAddress("auto").host.empty());
+	CHECK(serverAddress("").host.empty());
+	CHECK(serverAddress("rtmp://x:99999999/a").host.empty());
+}

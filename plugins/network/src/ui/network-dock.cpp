@@ -761,6 +761,30 @@ void NetworkDock::rebuildAuto()
 	};
 
 	{
+		QVBoxLayout *v = group(lt("Laycue.Network.RestartTitle"));
+		auto *row = new QHBoxLayout();
+		row->setSpacing(size::gap);
+		auto *text = new QVBoxLayout();
+		text->setSpacing(1);
+		text->addWidget(makeLabel(autoTab_, lt("Laycue.Network.RestartSwitch"), 13, 600, color::cream));
+		text->addWidget(makeLabel(autoTab_, lt("Laycue.Network.RestartSub"), 11, 400, color::textTertiary));
+		row->addLayout(text, 1);
+		auto *sw = new Switch(autoTab_);
+		sw->setAccessibleName(lt("Laycue.Network.RestartSwitch"));
+		sw->setOn(settings_.restart);
+		connect(sw, &QAbstractButton::toggled, this, [this](bool on) {
+			const bool waiting = session_.restarting();
+			settings_.restart = on;
+			changed();
+			session_.setSettings(settings_);
+			if (waiting && !on)
+				raiseAlarm(lt("Laycue.Network.AlarmStopped"));
+		});
+		row->addWidget(sw, 0, Qt::AlignVCenter);
+		v->addLayout(row);
+	}
+
+	{
 		QVBoxLayout *v = group(lt("Laycue.Network.WatchTitle"));
 		v->addWidget(makeLabel(autoTab_, lt("Laycue.Network.WatchBody"), 12, 400, color::textSecondary));
 		auto *row = new QHBoxLayout();
@@ -1001,6 +1025,17 @@ void NetworkDock::onGuardEvent(int event, const QString &detail)
 		addEvent(lt("Laycue.Network.EvStoppedError") + extra);
 		raiseAlarm(lt("Laycue.Network.AlarmStopped"));
 		break;
+	case GuardEvent::Restarting:
+		raiseAlarm(lt("Laycue.Network.AlarmRestarting"));
+		break;
+	case GuardEvent::Restarted:
+		addEvent(lt("Laycue.Network.EvRestarted"));
+		raiseAlarm(lt("Laycue.Network.AlarmRestarted"));
+		break;
+	case GuardEvent::RestartGaveUp:
+		addEvent(lt("Laycue.Network.EvGaveUp"));
+		raiseAlarm(lt("Laycue.Network.AlarmStopped"));
+		break;
 	case GuardEvent::Lost:
 		addEvent(lt("Laycue.Network.EvLost") + extra);
 		raiseAlarm(lt("Laycue.Network.AlarmLost"));
@@ -1210,6 +1245,15 @@ void NetworkDock::handleFrontendEvent(enum obs_frontend_event event)
 		test_.disconnect(this);
 		test_.cancel();
 		saveNow();
+		break;
+	case OBS_FRONTEND_EVENT_STREAMING_STARTING:
+		session_.noteStarting();
+		break;
+	case OBS_FRONTEND_EVENT_STREAMING_STOPPING: // someone pressed Stop: the operator is in charge
+		if (session_.restarting()) {
+			session_.cancelRestart();
+			raiseAlarm(QString());
+		}
 		break;
 	case OBS_FRONTEND_EVENT_PROFILE_CHANGED:
 		rebuildAuto();

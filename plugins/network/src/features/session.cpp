@@ -21,6 +21,11 @@ Session::Session(QObject *parent)
 	: QObject(parent),
 	  output_([this](OutputEvent event, int code, const QString &detail) { onOutputEvent(event, code, detail); })
 {
+	connect(&probe_, &QTcpSocket::connected, this, [this]() {
+		probe_.abort();
+		if (restart_.planned() || restart_.attempts() > 0)
+			tryRestart();
+	});
 	timer_.setInterval(1000);
 	connect(&timer_, &QTimer::timeout, this, &Session::tick);
 	clock_.start();
@@ -31,6 +36,8 @@ void Session::setSettings(const Settings &settings)
 {
 	const bool adaptiveChanged = settings.adaptive != settings_.adaptive;
 	settings_ = settings;
+	if (!settings_.restart && restart_.planned())
+		cancelRestart();
 	if (!streaming_)
 		return;
 	if (adaptiveChanged) {
@@ -81,13 +88,17 @@ void Session::onStarted(int videoKbps)
 	stall_.start();
 	wasStalled_ = false;
 	output_.attach();
+	const bool byLaycue = restarted_;
+	cancelRestart();
+	sinceStart_.invalidate();
 	emit streamStarted();
-	emit guardEvent(int(GuardEvent::Started), QString());
+	emit guardEvent(int(byLaycue ? GuardEvent::Restarted : GuardEvent::Started), QString());
 }
 
 void Session::onStopped()
 {
 	streaming_ = false;
+	lastSeconds_ = secondsSinceStart_;
 	output_.detach();
 	page_.cancel();
 	const StreamReport report = report_.finish();
@@ -114,12 +125,48 @@ void Session::onOutputEvent(OutputEvent event, int code, const QString &detail)
 		else
 			emit guardEvent(int(GuardEvent::StoppedByError),
 					detail.isEmpty() ? QStringLiteral("code %1").arg(code) : detail);
+		if (restart_.stopped(settings_.restart, code, std::max(secondsSinceStart_, lastSeconds_)))
+			emit guardEvent(int(GuardEvent::Restarting), QString());
 		break;
 	}
 }
 
+void Session::cancelRestart()
+{
+	restart_.cancel();
+	restarted_ = false;
+	probe_.abort();
+}
+
+// Once a second while OBS is not streaming.
+void Session::restartTick()
+{
+	if (!restart_.planned() || !restart_.tick())
+		return;
+	if (restart_.gaveUp())
+		emit guardEvent(int(GuardEvent::RestartGaveUp), QString());
+	// OBS shows a message box for every start that fails, so first see that the server answers.
+	const ServerAddress server = serverAddress(streamServer());
+	if (server.host.empty()) {
+		tryRestart();
+		return;
+	}
+	probe_.abort();
+	probe_.connectToHost(QString::fromStdString(server.host), quint16(server.port));
+}
+
+void Session::tryRestart()
+{
+	if (streaming_ || !settings_.restart || (sinceStart_.isValid() && sinceStart_.elapsed() < 45000))
+		return;
+	restarted_ = true;
+	noteStarting();
+	startStream();
+}
+
 void Session::shutDown()
 {
+	cancelRestart();
 	timer_.stop();
 	output_.detach();
 	page_.cancel();
@@ -176,6 +223,7 @@ void Session::tick()
 			return;
 		}
 		if (!live) {
+			restartTick();
 			emit updated(); // lets the panel keep its "not streaming" view fresh
 			return;
 		}

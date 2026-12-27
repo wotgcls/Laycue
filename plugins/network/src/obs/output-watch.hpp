@@ -40,4 +40,9 @@ ConnectionSettings readConnectionSettings();
 // Puts OBS's reconnect settings back to safe values in the current profile. Only called from the operator's click.
 bool repairConnectionSettings();
 
+// Where the profile streams to ("rtmps://..."), or empty.
+std::string streamServer();
+// Presses OBS's own Start Streaming.
+void startStream();
+
 } // namespace laycue::network

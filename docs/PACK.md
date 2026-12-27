@@ -110,7 +110,7 @@ Updates (a "Check for updates" button in each plugin, published through a small 
 
 ## The Laycue menu
 
-Every plugin adds its own entry to a **Laycue** menu in OBS's menu bar (between Tools and Help): Clock, Network, Scenes, Titles. Click an entry to show or hide that panel; a tick means it is open. Whichever plugin loads first makes the menu, so with only some installed the menu shows only those. The code is `plugins/common/src/ui/laycue-menu.*`.
+Every plugin adds its own entry to a **Laycue** menu in OBS's menu bar (between Tools and Help): Clock, Network, Scenes, Titles. Click an entry to show or hide that panel; a tick means it is open. Whichever plugin loads first makes the menu, so with only some installed the menu shows only those. A panel that is open but out of sight (behind another tab, or on a screen that is gone) is brought forward instead of closed, and a panel that is not installed stays in the menu as "(not installed)" and says how to get it. The code is `plugins/common/src/ui/laycue-menu.*`.
 
 ## "Show" means viewers see it
 

@@ -106,4 +106,18 @@ bool repairConnectionSettings()
 	return config_save_safe(config, "tmp", nullptr) == CONFIG_SUCCESS;
 }
 
+std::string streamServer()
+{
+	obs_service_t *service = obs_frontend_get_streaming_service(); // borrowed: OBS keeps it
+	const char *url = service ? obs_service_get_connect_info(service, OBS_SERVICE_CONNECT_INFO_SERVER_URL)
+				  : nullptr;
+	return url ? url : "";
+}
+
+void startStream()
+{
+	if (!obs_frontend_streaming_active())
+		obs_frontend_streaming_start();
+}
+
 } // namespace laycue::network

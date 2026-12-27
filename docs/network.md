@@ -14,6 +14,10 @@ Bitrate only lowers when the output buffer backs up, cannot explain itself, and 
 3. **Auto-adjust** (off by default): lowers the bitrate about 20% after two bad seconds, raises it slowly after
    calm, remembers levels that failed, honours a floor and ceiling, and stops by itself if the encoder ignores a
    change. It waits if OBS's Dynamic Bitrate is on, because two controllers would fight.
+   **Start it again for me** (Protect, off by default): when OBS gives up after an internet problem, Laycue waits until the
+   streaming server answers and presses Start Streaming again, for about twenty minutes. Never after the operator pressed
+   Stop, never for a wrong key, a full disk or an encoder failure, and only for a stream that ran at least 20 seconds.
+   OBS shows its own message box when a stream fails; the panels wait until someone presses OK, the restart does not.
 4. **Report** after each stream: average bitrate, dropped frames, roughest minute.
 
 ## Why these choices

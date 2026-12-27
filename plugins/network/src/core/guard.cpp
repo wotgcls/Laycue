@@ -111,6 +111,61 @@ bool StallWatch::add(unsigned long long bytesSent)
 	return quiet_ == kStallSeconds;
 }
 
+bool RestartPlan::stopped(bool wanted, int code, int secondsStreaming)
+{
+	cancel();
+	// Connect failed, stream refused, unknown error, disconnected: the network's doing. Everything else (no disk
+	// space, encoder failure, unsupported) would only fail again.
+	const bool network = code == -2 || code == -3 || code == -4 || code == -5;
+	if (!wanted || !network || secondsStreaming < kMinSeconds)
+		return false;
+	wait_ = 5;
+	return true;
+}
+
+bool RestartPlan::tick()
+{
+	if (wait_ <= 0 || --wait_ > 0)
+		return false;
+	++attempts_;
+	wait_ = attempts_ >= kMaxAttempts ? 0 : attempts_ < 4 ? 10 : 30;
+	return true;
+}
+
+void RestartPlan::cancel()
+{
+	wait_ = 0;
+	attempts_ = 0;
+}
+
+ServerAddress serverAddress(const std::string &url)
+{
+	ServerAddress a;
+	const size_t scheme = url.find("://");
+	if (scheme == std::string::npos)
+		return a;
+	const std::string kind = url.substr(0, scheme);
+	a.port = kind == "rtmp" ? 1935 : kind == "http" ? 80 : kind == "rtmps" || kind == "https" ? 443 : 0;
+	if (a.port == 0)
+		return a; // SRT and RIST do not use a connection that can be tried first
+	const std::string rest = url.substr(scheme + 3);
+	const std::string place = rest.substr(0, rest.find('/'));
+	const size_t colon = place.find(':');
+	a.host = place.substr(0, colon);
+	if (colon != std::string::npos) {
+		int port = 0;
+		for (const char c : place.substr(colon + 1)) {
+			if (!std::isdigit(static_cast<unsigned char>(c)) || port > 6553)
+				return ServerAddress();
+			port = port * 10 + (c - '0');
+		}
+		a.port = port;
+	}
+	if (a.host.empty() || a.port <= 0 || a.port > 65535)
+		return ServerAddress();
+	return a;
+}
+
 std::vector<GuardIssue> checkConnection(const ConnectionSettings &s)
 {
 	std::vector<GuardIssue> issues;
