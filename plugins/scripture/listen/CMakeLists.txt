@@ -160,7 +160,7 @@ target_link_libraries(laycue-listen PRIVATE "${_tiny_library}")
 if(OS_WINDOWS)
   target_link_libraries(
     laycue-listen
-    PRIVATE ntdll userenv ws2_32 dbghelp bcrypt
+    PRIVATE ntdll userenv ws2_32 dbghelp bcrypt synchronization
   )
 elseif(NOT OS_MACOS)
   target_link_libraries(laycue-listen PRIVATE m)
