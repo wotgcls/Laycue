@@ -92,17 +92,24 @@ A hotkey (OBS Settings -> Hotkeys -> "Laycue Scripture: show the newest verse he
 
 What to expect:
 
-- It hears references that are said, not verses quoted without one. A name alone ("Mark, please stand up") is ignored.
+- It hears references that are said, and verses that are quoted for a line or so without their reference. The quote is
+  matched against the Bible version you have open. A name alone ("Mark, please stand up") is ignored.
 - It will miss some and mishear some: noise, music and strong accents make it worse. Always look before you tap.
-  Haggai, Habakkuk, Zechariah, Galatians, Philippians, Colossians and Thessalonians are not in the voice files'
-  dictionary, so they are recognised by how they sound, which is less sure.
-- It takes about 4% of one processor core and about 190 MB of memory (measured on a 2.1 GHz server processor), at a lower
-  priority than OBS. If OBS starts missing frames it rests for a minute.
+  When it isn't sure between two, both come up: pick the right one.
+- The grey line under the switch is what it hears, as it is said. Its spelling mistakes don't matter. If the line moves
+  and is close to what is being said, the sound is right; if it is nonsense, try a cleaner source.
+- It takes a few percent of a processor and about 250 MB of memory while it is on. If the computer is too busy, it skips
+  some sound and says so, instead of falling behind.
 - A source muted in OBS is not listened to. Its volume slider makes no difference.
 - It works without internet. No sound is saved or sent anywhere.
 
-Code: `core/spoken.*` turns the words into references and checks them against the chapters and verses that exist (tested
-in `tests/test-spoken.cpp`); `obs/verse-listener.*` copies the source's sound; `ui/listen-card.*` is the switch and the
-suggestions; `listen/` is **laycue-listen**, a separate small program so that a fault in the speech recogniser can't
-reach OBS. It uses Vosk (Apache 2.0); CMake fetches the library and the voice files from fixed addresses and checks
-their checksums. `tests/listen/check.py` starts the installed program on all three systems in CI.
+Two recognisers listen at once, because they fail differently: Vosk only knows the words of references, and sherpa-onnx
+with Kroko's voice files takes dictation. What both agree on pushes out the other guesses.
+
+Code: `core/dictation.*` repairs dictated book names by sound and finds quoted verses; `core/spoken.*` turns words into
+references, checks them against the chapters and verses that exist, and merges what the two heard (tested in
+`tests/test-spoken.cpp` and `tests/test-dictation.cpp`); `obs/verse-listener.*` copies the source's sound;
+`ui/listen-card.*` is the switch and the suggestions; `listen/` is **laycue-listen**, a separate small program so that a
+fault in a speech recogniser can't reach OBS. It runs twice, once for each recogniser, so one can stop without the
+other. CMake fetches the libraries and the voice files from fixed addresses and checks their checksums.
+`tests/listen/check.py` starts the installed program on all three systems in CI.

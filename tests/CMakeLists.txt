@@ -36,6 +36,7 @@ add_executable(
   test-clock.cpp
   test-scripture.cpp
   test-spoken.cpp
+  test-dictation.cpp
   test-lyrics.cpp
   test-slides.cpp
   test-packs.cpp
@@ -57,6 +58,7 @@ add_executable(
   "${COMMON_SRC}/slides/slide-style.cpp"
   "${COMMON_SRC}/packs/colour-theme.cpp"
   "${COMMON_SRC}/packs/theme-pack.cpp"
+  "${SCRIPTURE_SRC}/core/dictation.cpp"
   "${SCRIPTURE_SRC}/core/templates.cpp"
   "${LYRICS_SRC}/core/templates.cpp"
   "${SCRIPTURE_SRC}/core/books.cpp"

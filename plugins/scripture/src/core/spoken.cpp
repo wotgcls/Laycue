@@ -13,6 +13,7 @@ struct Name {
 	int book;   // the first book of that name
 	int volume; // how many there are: 2 for Samuel
 	bool soundsLike = false;
+	bool unknown = false; // the recogniser's dictionary doesn't have it: only dictation writes it
 };
 
 constexpr int kPsalms = 19, kIsaiah = 23, kNehemiah = 16, kJohn = 43, kFirstJohn = 62;
@@ -73,6 +74,13 @@ const std::vector<Name> &names()
 		{"jude", 65, 1},
 		{"revelation", 66, 1},
 		{"revelations", 66, 1},
+		{"habakkuk", 35, 1, false, true},
+		{"haggai", 37, 1, false, true},
+		{"zechariah", 38, 1, false, true},
+		{"galatians", 48, 1, false, true},
+		{"philippians", 50, 1, false, true},
+		{"colossians", 51, 1, false, true},
+		{"thessalonians", 52, 2, false, true},
 		// How it writes the seven it does not know. They are books only when "chapter" follows.
 		{"have back cook", 35, 1, true},
 		{"how back cook", 35, 1, true},
@@ -374,6 +382,9 @@ private:
 			ref.chapter = 100 + t_[k].number;
 			++k;
 		}
+		// "thirteen" said fast is heard as "thirty". No doubt which it was when there is no chapter thirty.
+		if (ref.chapter > count && ref.chapter >= 30 && ref.chapter % 10 == 0 && 10 + ref.chapter / 10 <= count)
+			ref.chapter = 10 + ref.chapter / 10;
 		if (ref.chapter > count)
 			return 0;
 		const bool verse = verseAfter(k, ref);
@@ -458,6 +469,8 @@ std::string listenPhrases()
 {
 	std::vector<std::string> all;
 	for (const Name &n : names()) {
+		if (n.unknown)
+			continue;
 		all.push_back(n.words);
 		all.push_back(std::string(n.words) + " chapter");
 	}
@@ -490,90 +503,257 @@ std::vector<Heard> findSpoken(const std::string &words, const Bible &bible, Refe
 	return Reader(words, bible, last).read();
 }
 
-bool Suggestions::take(const std::vector<Heard> &heard, bool all, double now)
+namespace {
+
+constexpr double kMoment = 6.0; // the ears finish the same words at different times
+
+// 1 and 2 Corinthians: when only "Corinthians" was heard, the operator picks which one.
+bool sameName(int a, int b)
+{
+	return std::any_of(names().begin(), names().end(), [&](const Name &n) {
+		return a >= n.book && a < n.book + n.volume && b >= n.book && b < n.book + n.volume;
+	});
+}
+
+// Two guesses at the same words: two of book, chapter and verse are the same.
+bool rivals(const Reference &a, const Reference &b)
+{
+	if (a.book != b.book && sameName(a.book, b.book))
+		return false;
+	const int same = int(a.book == b.book) + int(a.chapter == b.chapter) +
+			 int(a.verseFrom == b.verseFrom && a.verseFrom > 0);
+	return same >= 2 && !(a == b);
+}
+
+} // namespace
+
+std::vector<Reference> Suggestions::list() const
+{
+	std::vector<Reference> all;
+	for (const Item &i : items_)
+		all.push_back(i.ref);
+	return all;
+}
+
+bool Suggestions::put(const Reference &ref, int heardBy, double now)
+{
+	done_.erase(std::remove_if(done_.begin(), done_.end(), [&](const Item &i) { return now - i.at > kMoment; }),
+		    done_.end());
+	if (std::any_of(done_.begin(), done_.end(), [&](const Item &i) { return i.ref == ref; }))
+		return false;
+	const auto agreed = [](const Item &i) {
+		return (i.heardBy & (i.heardBy - 1)) != 0;
+	};
+	// "First Corinthians thirteen", when the other ear already has its verses.
+	for (Item &i : items_) {
+		const bool lesser = i.ref.book == ref.book && i.ref.chapter == ref.chapter && !(i.ref == ref) &&
+				    (ref.verseFrom == 0 || (ref.verseFrom == i.ref.verseFrom && ref.verseTo == 0));
+		if (lesser && now - i.at < kMoment && !(i.heardBy & heardBy))
+			return put(Reference(i.ref), heardBy, now);
+	}
+	Item item = {ref, now, heardBy};
+	const auto known = std::find_if(items_.begin(), items_.end(), [&](const Item &i) { return i.ref == ref; });
+	bool changed = true;
+	if (known != items_.end()) {
+		const bool recent = now - known->at < kMoment;
+		if (recent)
+			item.heardBy |= known->heardBy;
+		changed = known != items_.begin();
+		if (recent)
+			item.at = known->at;
+		items_.erase(known);
+	} else if (std::any_of(items_.begin(), items_.end(), [&](const Item &i) {
+			   return now - i.at < kMoment && agreed(i) && rivals(i.ref, ref);
+		   })) {
+		return false;
+	}
+	const size_t before = items_.size();
+	items_.erase(std::remove_if(items_.begin(), items_.end(),
+				    [&](const Item &i) {
+					    const Reference &r = i.ref;
+					    // "John 3", then the verse; "verse 16", then "to 18": the fuller one takes its place.
+					    const bool fuller = r.book == ref.book && r.chapter == ref.chapter &&
+								(r.verseFrom == 0 ||
+								 (r.verseFrom == ref.verseFrom && r.verseTo == 0));
+					    return fuller || (agreed(item) && !agreed(i) && now - i.at < kMoment &&
+							      rivals(r, ref));
+				    }),
+		     items_.end());
+	changed = changed || items_.size() != before;
+	items_.insert(items_.begin(), item);
+	if (items_.size() > kMost)
+		items_.resize(kMost);
+	return changed;
+}
+
+bool Suggestions::unsay(const Reference &ref, Ear ear)
+{
+	const auto it = std::find_if(items_.begin(), items_.end(), [&](const Item &i) { return i.ref == ref; });
+	if (it == items_.end())
+		return false;
+	it->heardBy &= ~(1 << ear);
+	if (it->heardBy != 0)
+		return false;
+	items_.erase(it);
+	return true;
+}
+
+// Words' chapter and verse with Names' book: each is good at its own.
+bool Suggestions::combine(const Bible &bible, double now)
+{
+	if (now - numbers_.at > kMoment || numbers_.verse <= 0)
+		return false;
+	for (const Item &i : items_) {
+		if (now - i.at > kMoment || !(i.heardBy & (1 << Names)) || i.ref.chapter != numbers_.chapter)
+			continue;
+		if (i.ref.verseFrom == numbers_.verse && (i.heardBy & (1 << Words)))
+			return false;
+		if (numbers_.verse > bible.verseCount(i.ref.book, i.ref.chapter))
+			continue;
+		Reference ref = i.ref;
+		if (ref.verseFrom != numbers_.verse) {
+			ref.verseFrom = numbers_.verse;
+			ref.verseTo = 0;
+		}
+		numbers_ = Numbers();
+		ears_[Names].newest = ref;
+		ears_[Names].newestAt = now;
+		return put(ref, 1 << Names | 1 << Words, now);
+	}
+	return false;
+}
+
+bool Suggestions::unnamed(int chapter, int verse, const Bible &bible, double now)
+{
+	// The sentence goes on, but these words were said once.
+	if (chapter != said_.chapter || verse != said_.verse || now - said_.at > 20.0) {
+		said_ = {chapter, verse, now};
+		numbers_ = said_;
+	}
+	return combine(bible, now);
+}
+
+bool Suggestions::quoted(const Reference &ref, double now)
+{
+	// A few more words can show that it was the verse beside it.
+	bool changed = false;
+	if (!(quote_ == ref)) {
+		if (now - quoteAt_ < 3.0)
+			changed = unsay(quote_, Quote);
+		quote_ = ref;
+		quoteAt_ = now;
+	} else if (now - quoteAt_ < 30.0) {
+		return false; // still the same quote
+	} else {
+		quoteAt_ = now;
+	}
+	// "John 3:16-18" was announced, and now it is read.
+	for (Item &i : items_) {
+		if (i.ref.book == ref.book && i.ref.chapter == ref.chapter && ref.verseFrom >= i.ref.verseFrom &&
+		    i.ref.verseFrom > 0 && ref.verseFrom <= std::max(i.ref.verseFrom, i.ref.verseTo))
+			return put(Reference(i.ref), 1 << Quote, now) || changed;
+	}
+	return put(ref, 1 << Quote, now) || changed;
+}
+
+// What a new sentence goes on from: this ear's own last reference, or a later one that only the other heard.
+void Suggestions::begin(Sentence &sentence, double now)
+{
+	if (sentence.started)
+		return;
+	sentence.started = true;
+	for (const Sentence &other : ears_) {
+		if (other.newestAt > sentence.newestAt + kMoment && now - other.newestAt > kMoment) {
+			sentence.last = sentence.newest = other.newest;
+			sentence.newestAt = other.newestAt;
+		}
+	}
+}
+
+bool Suggestions::take(const std::vector<Heard> &heard, bool all, const Bible &bible, double now, Ear ear)
 {
 	constexpr double kSettled = 0.7;
+	Sentence &s = ears_[ear];
 	bool changed = false;
 	Reference open;
 	// The words are heard better as the sentence goes on: what they no longer say goes away again.
-	for (size_t i = 0; i < inSentence_.size();) {
-		const Reference ref = inSentence_[i];
+	for (size_t i = 0; i < s.taken.size();) {
+		const Reference ref = s.taken[i];
 		if (std::any_of(heard.begin(), heard.end(), [&](const Heard &h) { return h.ref == ref; })) {
 			++i;
 			continue;
 		}
-		inSentence_.erase(inSentence_.begin() + long(i));
-		remove(ref);
-		changed = true;
+		s.taken.erase(s.taken.begin() + long(i));
+		changed = unsay(ref, ear) || changed;
 	}
 	for (const Heard &h : heard) {
-		if (has(inSentence_, h.ref))
+		if (has(s.taken, h.ref))
 			continue;
 		if (!all && !h.complete) {
 			// It may still grow. When the words stay the same for a moment, it is what was meant.
-			if (!(waiting_ == h.ref)) {
-				waiting_ = h.ref;
-				waitingSince_ = now;
+			if (!(s.waiting == h.ref)) {
+				s.waiting = h.ref;
+				s.waitingSince = now;
 			}
 			open = h.ref;
-			if (now - waitingSince_ < kSettled)
+			if (now - s.waitingSince < kSettled)
 				continue;
 		}
-		inSentence_.push_back(h.ref);
-		// "John 3", then the verse; "verse 16", then "to 18": the fuller one takes its place.
-		list_.erase(std::remove_if(list_.begin(), list_.end(),
-					   [&](const Reference &r) {
-						   const bool same = r.book == h.ref.book && r.chapter == h.ref.chapter;
-						   return r == h.ref ||
-							  (same &&
-							   (r.verseFrom == 0 ||
-							    (r.verseFrom == h.ref.verseFrom && r.verseTo == 0)));
-					   }),
-			    list_.end());
-		list_.insert(list_.begin(), h.ref);
-		if (list_.size() > kMost)
-			list_.resize(kMost);
-		newest_ = h.ref;
-		changed = true;
+		s.taken.push_back(h.ref);
+		changed = put(h.ref, 1 << ear, now) || changed;
+		s.newest = h.ref;
+		s.newestAt = now;
 	}
 	if (!open.valid())
-		waiting_ = Reference();
-	return changed;
+		s.waiting = Reference();
+	return combine(bible, now) || changed;
 }
 
-bool Suggestions::partial(const std::string &words, const Bible &bible, double now)
+bool Suggestions::partial(const std::string &words, const Bible &bible, double now, Ear ear)
 {
-	return take(findSpoken(words, bible, last_), false, now);
+	if (ear == Quote)
+		return false;
+	begin(ears_[ear], now);
+	return take(findSpoken(words, bible, ears_[ear].last), false, bible, now, ear);
 }
 
-bool Suggestions::final(const std::string &words, const Bible &bible, double now)
+bool Suggestions::final(const std::string &words, const Bible &bible, double now, Ear ear)
 {
-	const bool changed = take(findSpoken(words, bible, last_), true, now);
-	inSentence_.clear();
-	waiting_ = Reference();
-	last_ = newest_;
+	if (ear == Quote)
+		return false;
+	Sentence &s = ears_[ear];
+	begin(s, now);
+	const bool changed = take(findSpoken(words, bible, s.last), true, bible, now, ear);
+	s.taken.clear();
+	s.waiting = Reference();
+	s.last = s.newest;
+	s.started = false;
 	return changed;
 }
 
 void Suggestions::setLast(const Reference &ref)
 {
-	newest_ = ref;
-	if (inSentence_.empty())
-		last_ = ref;
+	for (Sentence &s : ears_) {
+		s.newest = ref;
+		s.newestAt = -100.0;
+		if (s.taken.empty())
+			s.last = ref;
+	}
 }
 
 void Suggestions::remove(const Reference &ref)
 {
-	list_.erase(std::remove(list_.begin(), list_.end(), ref), list_.end());
+	for (const Item &i : items_) {
+		if (i.ref == ref)
+			done_.push_back(i);
+	}
+	items_.erase(std::remove_if(items_.begin(), items_.end(), [&](const Item &i) { return i.ref == ref; }),
+		     items_.end());
 }
 
 void Suggestions::clear()
 {
-	list_.clear();
-	inSentence_.clear();
-	last_ = Reference();
-	newest_ = Reference();
-	waiting_ = Reference();
+	*this = Suggestions();
 }
 
 } // namespace laycue::scripture

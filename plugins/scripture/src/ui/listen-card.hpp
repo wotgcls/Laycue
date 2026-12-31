@@ -1,5 +1,5 @@
-// "Listen for verses" in the Bible panel: a switch, the sound to listen to, and up to three verses the speaker named,
-// newest first. Tapping one shows it; nothing goes on screen by itself.
+// "Listen for verses" in the Bible panel: a switch, the sound to listen to, and up to three verses the speaker named or
+// quoted, newest first. Tapping one shows it; nothing goes on screen by itself.
 #pragma once
 
 #include "obs/verse-listener.hpp"
@@ -35,6 +35,7 @@ private:
 	bool chooseSource();
 	void refresh();
 	void rebuild();
+	void showWords();
 	void choose(const Reference &ref);
 
 	SoundSource source_;
@@ -43,6 +44,7 @@ private:
 	ui::Switch *switch_ = nullptr;
 	QLabel *status_ = nullptr;
 	ui::RowButton *sourceRow_ = nullptr;
+	QLabel *heard_ = nullptr;
 	QWidget *box_ = nullptr;
 	QVBoxLayout *verses_ = nullptr;
 };

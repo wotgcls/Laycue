@@ -79,7 +79,8 @@ TEST_CASE("spoken: what the recogniser gets wrong is repaired against the Bible"
 	CHECK_EQ(heard("first so lonely and chapter five verse sixteen"), std::string("1 Thessalonians 5:16"));
 	CHECK_EQ(heard("back cook chapter two verse two"), std::string("Habakkuk 2:2"));
 	CHECK_EQ(heard("john chapter to verse five"), std::string("John 2:5"));
-	CHECK_EQ(heard("john chapter forty"), std::string("")); // there is no such chapter
+	CHECK_EQ(heard("mark chapter ninety"), std::string("")); // there is no such chapter
+	CHECK_EQ(heard("first corinthians chapter thirty verse four"), std::string("1 Corinthians 13:4")); // thirteen
 	CHECK_EQ(heard("john chapter three verse ninety"), std::string("John 3"));
 	// Which one? The operator picks. Only one of them has the verse here.
 	CHECK_EQ(heard("corinthians chapter five verse seventeen"), std::string("2 Corinthians 5:17, 1 Corinthians 5"));

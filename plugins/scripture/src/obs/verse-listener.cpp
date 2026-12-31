@@ -5,6 +5,7 @@
 #include <plugin-support.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace laycue::scripture {
@@ -13,18 +14,9 @@ namespace {
 
 constexpr uint32_t kSpeechRate = 16000;
 constexpr size_t kMostWaiting = 5; // seconds of sound kept if the panel is held up
-constexpr qint64 kMostBehind = 15 * kSpeechRate * 2;
-constexpr double kRest = 60.0;
+constexpr qint64 kMostUnread = 2 * kSpeechRate * 2;
 constexpr float kSilence = 0.001f; // -60 dB
-
-// Frames OBS missed since it started, too late to draw or to encode.
-uint32_t missedFrames()
-{
-	video_t *video = obs_get_video();
-	return obs_get_lagged_frames() + (video ? video_output_get_skipped_frames(video) : 0);
-}
-
-constexpr double kStruggling = 0.05; // of its frames
+constexpr Suggestions::Ear kEars[] = {Suggestions::Names, Suggestions::Words};
 
 } // namespace
 
@@ -78,8 +70,31 @@ void VerseListener::setSource(const SoundSource &source)
 	if (!on_)
 		return;
 	disconnectSource();
-	partial_.clear();
 	connectSource();
+}
+
+void VerseListener::setBible(std::shared_ptr<const Bible> bible)
+{
+	bible_ = std::move(bible);
+	if (on_)
+		prepareQuotes();
+}
+
+// About a quarter of a second of work, so not on the UI thread.
+void VerseListener::prepareQuotes()
+{
+	if (!bible_ || bible_ == quotesFor_ || quotesComing_.valid())
+		return;
+	quotesFor_ = bible_;
+	quotesComing_ = std::async(std::launch::async, [bible = bible_]() {
+		return std::shared_ptr<const QuoteIndex>(std::make_shared<QuoteIndex>(*bible));
+	});
+}
+
+std::string VerseListener::words() const
+{
+	const std::string &now = programs_[Suggestions::Words].partial;
+	return now.empty() || before_.empty() ? before_ + now : before_ + " " + now;
 }
 
 void VerseListener::start()
@@ -87,17 +102,23 @@ void VerseListener::start()
 	if (on_)
 		return;
 	on_ = true;
-	restUntil_ = 0.0;
-	lastCheck_ = 0.0;
-	badChecks_ = 0;
-	// An OBS that has been missing frames all along isn't helped by resting.
-	restingHelps_ = double(missedFrames()) <= kStruggling * double(obs_get_total_frames());
+	behindAt_ = -100.0;
 	lastSound_ = clock_.elapsed() / 1000.0;
 	setState(State::Starting);
+	prepareQuotes();
 	connectSource();
-	startProcess();
-	if (on_) // it may have failed at once
+	obs_audio_info audio = {};
+	const bool known = obs_get_audio_info(&audio);
+	const resample_info from = {audio.samples_per_sec, AUDIO_FORMAT_FLOAT_PLANAR, SPEAKERS_MONO};
+	const resample_info to = {kSpeechRate, AUDIO_FORMAT_16BIT, SPEAKERS_MONO};
+	resampler_ = known ? audio_resampler_create(&to, &from) : nullptr;
+	bool any = false;
+	for (const Suggestions::Ear ear : kEars)
+		any = (resampler_ && startProgram(ear)) || any;
+	if (any)
 		timer_.start();
+	else
+		fail(State::Failed);
 }
 
 void VerseListener::stop()
@@ -105,12 +126,14 @@ void VerseListener::stop()
 	on_ = false;
 	timer_.stop();
 	disconnectSource();
-	stopProcess();
+	stopPrograms();
+	before_.clear();
 	const bool had = !suggestions_.list().empty();
 	suggestions_.clear();
 	setState(State::Off);
 	if (had)
 		emit suggestionsChanged();
+	emit wordsChanged();
 }
 
 void VerseListener::fail(State state)
@@ -183,166 +206,165 @@ void VerseListener::heard(void *param, obs_source_t *, const struct audio_data *
 
 // ---- The listening program -------------------------------------------------------------------------------------
 
-void VerseListener::startProcess()
+bool VerseListener::startProgram(Suggestions::Ear ear)
 {
-	stopProcess();
 #ifdef _WIN32
 	char *path = obs_module_file("listen/laycue-listen.exe");
 #else
 	char *path = obs_module_file("listen/laycue-listen");
 #endif
-	const QString program = QString::fromUtf8(path ? path : "");
+	const QString file = QString::fromUtf8(path ? path : "");
 	bfree(path);
-	obs_audio_info audio = {};
-	if (program.isEmpty() || !obs_get_audio_info(&audio)) {
+	if (file.isEmpty()) {
 		obs_log(LOG_WARNING, "Laycue Scripture: the listening program isn't installed");
-		fail(State::Failed);
-		return;
+		return false;
 	}
-	const resample_info from = {audio.samples_per_sec, AUDIO_FORMAT_FLOAT_PLANAR, SPEAKERS_MONO};
-	const resample_info to = {kSpeechRate, AUDIO_FORMAT_16BIT, SPEAKERS_MONO};
-	resampler_ = audio_resampler_create(&to, &from);
-	rate_ = audio.samples_per_sec;
-	if (!resampler_) {
-		fail(State::Failed);
-		return;
-	}
-	process_ = new QProcess(this);
-	process_->setStandardErrorFile(QProcess::nullDevice());
-	connect(process_, &QProcess::readyReadStandardOutput, this, [this]() {
+	auto *process = new QProcess(this);
+	programs_[ear].process = process;
+	process->setStandardErrorFile(QProcess::nullDevice());
+	connect(process, &QProcess::readyReadStandardOutput, this, [this, ear]() {
 		try {
-			readWords();
+			readWords(ear);
 		} catch (...) {
 			obs_log(LOG_ERROR, "Laycue Scripture: could not read the words heard");
 		}
 	});
 	// It should run until it is told to stop.
-	const auto ended = [this, process = process_]() {
-		if (process != process_)
-			return; // one that was stopped already
-		obs_log(LOG_WARNING, "Laycue Scripture: the listening program stopped (%s)",
-			process_->errorString().toUtf8().constData());
-		fail(State::Failed);
+	const auto ended = [this, ear, process]() {
+		if (process == programs_[ear].process) // not one that was stopped already
+			programEnded(ear, process->errorString().toUtf8().constData());
 	};
-	connect(process_, &QProcess::errorOccurred, this, ended, Qt::QueuedConnection);
-	connect(process_, &QProcess::finished, this, ended, Qt::QueuedConnection);
-	process_->start(program, QStringList());
-	process_->write((listenPhrases() + "\n").c_str());
+	connect(process, &QProcess::errorOccurred, this, ended, Qt::QueuedConnection);
+	connect(process, &QProcess::finished, this, ended, Qt::QueuedConnection);
+	process->start(file, {ear == Suggestions::Words ? QStringLiteral("words") : QStringLiteral("names")});
+	if (ear == Suggestions::Names)
+		process->write((listenPhrases() + "\n").c_str());
+	return true;
 }
 
-void VerseListener::stopProcess()
+void VerseListener::stopProgram(Suggestions::Ear ear)
 {
-	ready_ = false;
-	partial_.clear();
-	if (process_) {
-		process_->disconnect(this);
-		QProcess *old = process_;
-		process_ = nullptr;
-		if (old->state() != QProcess::NotRunning) {
-			old->kill(); // it keeps nothing, so there is nothing to finish
-			old->waitForFinished(500);
-		}
-		old->deleteLater();
+	QProcess *old = programs_[ear].process;
+	programs_[ear] = Program();
+	if (!old)
+		return;
+	old->disconnect(this);
+	if (old->state() != QProcess::NotRunning) {
+		old->kill(); // it keeps nothing, so there is nothing to finish
+		old->waitForFinished(500);
 	}
+	old->deleteLater();
+}
+
+void VerseListener::stopPrograms()
+{
+	for (const Suggestions::Ear ear : kEars)
+		stopProgram(ear);
 	if (resampler_) {
 		audio_resampler_destroy(resampler_);
 		resampler_ = nullptr;
 	}
 }
 
-void VerseListener::readWords()
+// One can do without the other: it hears less, but it goes on.
+void VerseListener::programEnded(Suggestions::Ear ear, const char *why)
 {
-	while (process_ && process_->canReadLine()) {
-		const std::string line = process_->readLine().trimmed().toStdString();
-		if (line.empty())
-			continue;
-		const std::string words = line.size() > 2 ? line.substr(2) : std::string();
-		const double now = clock_.elapsed() / 1000.0;
-		bool changed = false;
-		if (line[0] == 'R') {
-			ready_ = true;
-			obs_log(LOG_INFO, "Laycue Scripture: listening for verses");
-		} else if (line[0] == 'E') {
-			obs_log(LOG_WARNING, "Laycue Scripture: the listening program can't start (%s)", words.c_str());
-			fail(State::Failed);
-			return;
-		} else if (line[0] == 'P' && bible_) {
-			partial_ = words;
-			changed = suggestions_.partial(words, *bible_, now);
-		} else if (line[0] == 'F' && bible_) {
-			partial_.clear();
-			changed = suggestions_.final(words, *bible_, now);
-		}
-		if (changed)
-			emit suggestionsChanged();
+	obs_log(LOG_WARNING, "Laycue Scripture: listening for %s stopped (%s)",
+		ear == Suggestions::Words ? "words" : "names", why);
+	stopProgram(ear);
+	if (ear == Suggestions::Words) {
+		before_.clear();
+		emit wordsChanged();
 	}
+	if (!programs_[Suggestions::Names].process && !programs_[Suggestions::Words].process)
+		fail(State::Failed);
 }
 
-bool VerseListener::sendSound()
+void VerseListener::readWords(Suggestions::Ear ear)
+{
+	bool changed = false, words = false;
+	while (programs_[ear].process && programs_[ear].process->canReadLine()) {
+		const std::string line = programs_[ear].process->readLine().trimmed().toStdString();
+		if (line.empty())
+			continue;
+		const std::string text = line.size() > 2 ? line.substr(2) : std::string();
+		const double now = clock_.elapsed() / 1000.0;
+		if (line[0] == 'R') {
+			programs_[ear].ready = true;
+			obs_log(LOG_INFO, "Laycue Scripture: listening for %s",
+				ear == Suggestions::Words ? "words" : "names");
+		} else if (line[0] == 'E') {
+			programEnded(ear, text.c_str());
+			return;
+		} else if (line[0] == 'S') {
+			behindAt_ = now;
+		} else if (line[0] == 'P' || line[0] == 'F') {
+			changed = hear(ear, text, line[0] == 'F', now) || changed;
+			words = words || ear == Suggestions::Words;
+		}
+	}
+	if (changed)
+		emit suggestionsChanged();
+	if (words)
+		emit wordsChanged();
+}
+
+bool VerseListener::hear(Suggestions::Ear ear, const std::string &words, bool over, double now)
+{
+	programs_[ear].partial = over ? std::string() : words;
+	if (!bible_)
+		return false;
+	if (ear == Suggestions::Names)
+		return over ? suggestions_.final(words, *bible_, now) : suggestions_.partial(words, *bible_, now);
+	const Dictated heard = readDictation(words);
+	bool changed = over ? suggestions_.final(heard.words, *bible_, now, ear)
+			    : suggestions_.partial(heard.words, *bible_, now, ear);
+	if (!heard.unnamed.empty()) {
+		const Unnamed &last = heard.unnamed.back();
+		changed = suggestions_.unnamed(last.chapter, last.verse, *bible_, now) || changed;
+	}
+	if (quotes_) {
+		const Reference quote = quotes_->find(before_ + " " + words);
+		changed = (quote.valid() && suggestions_.quoted(quote, now)) || changed;
+	}
+	if (over)
+		before_ = words;
+	return changed;
+}
+
+void VerseListener::sendSound()
 {
 	std::vector<float> sound;
 	{
 		std::lock_guard<std::mutex> lock(mutex_);
 		sound.swap(sound_);
 	}
-	if (sound.empty() || !process_ || !resampler_)
-		return true;
+	if (sound.empty() || !resampler_)
+		return;
 	if (std::any_of(sound.begin(), sound.end(), [](float s) { return std::fabs(s) > kSilence; }))
 		lastSound_ = clock_.elapsed() / 1000.0;
-	if (!ready_)
-		return true; // the voice files are still loading: those first words are not kept
 	const uint8_t *in[MAX_AV_PLANES] = {reinterpret_cast<const uint8_t *>(sound.data())};
 	uint8_t *out[MAX_AV_PLANES] = {};
 	uint32_t frames = 0;
 	uint64_t offset = 0;
-	if (audio_resampler_resample(resampler_, out, &frames, &offset, in, uint32_t(sound.size())) && out[0] && frames)
-		process_->write(reinterpret_cast<const char *>(out[0]), qint64(frames) * 2);
-	return process_->bytesToWrite() < kMostBehind;
+	if (!audio_resampler_resample(resampler_, out, &frames, &offset, in, uint32_t(sound.size())) || !out[0] ||
+	    !frames)
+		return;
+	for (Program &p : programs_) {
+		// It always takes the sound in, unless this computer is at a standstill. Then this bit is lost.
+		if (p.process && p.process->bytesToWrite() < kMostUnread)
+			p.process->write(reinterpret_cast<const char *>(out[0]), qint64(frames) * 2);
+	}
 }
 
 // ---- Ten times a second ------------------------------------------------------------------------------------------
 
-void VerseListener::watchObs()
-{
-	const double now = clock_.elapsed() / 1000.0;
-	if (lastCheck_ > 0.0 && now - lastCheck_ < 5.0)
-		return;
-	const uint32_t frames = obs_get_total_frames();
-	const uint32_t late = missedFrames();
-	// Counts start again when OBS's video settings change.
-	const bool known = lastCheck_ > 0.0 && frames > frames_ && late >= late_;
-	const bool bad = known && double(late - late_) > kStruggling * double(frames - frames_);
-	badChecks_ = bad ? badChecks_ + 1 : 0;
-	lastCheck_ = now;
-	frames_ = frames;
-	late_ = late;
-}
-
 void VerseListener::tick()
 {
 	const double now = clock_.elapsed() / 1000.0;
-	watchObs();
-	if (restUntil_ > 0.0) {
-		if (now < restUntil_)
-			return;
-		restUntil_ = 0.0;
-		restingHelps_ = badChecks_ < 2; // still dropping frames without it: something else is the cause
-		badChecks_ = 0;
-		if (!restingHelps_)
-			obs_log(LOG_INFO, "Laycue Scripture: OBS drops frames without listening too, so it goes on");
-		setState(State::Starting);
-		connectSource();
-		startProcess();
-		return;
-	}
-	if (badChecks_ >= 2 && restingHelps_) {
-		obs_log(LOG_WARNING, "Laycue Scripture: OBS is dropping frames, listening rests for a minute");
-		disconnectSource();
-		stopProcess();
-		restUntil_ = now + kRest;
-		badChecks_ = 0;
-		setState(State::Resting);
-		return;
+	if (quotesComing_.valid() && quotesComing_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+		quotes_ = quotesComing_.get();
+		prepareQuotes(); // another version was picked in the meantime
 	}
 	// The source was deleted, or the scene collection changed: look for it again.
 	OBSSourceAutoRelease source = source_ ? obs_weak_source_get_source(source_) : nullptr;
@@ -357,24 +379,33 @@ void VerseListener::tick()
 		}
 	}
 	source = nullptr;
-	if (!sendSound()) {
-		obs_log(LOG_WARNING, "Laycue Scripture: this computer is too slow to listen for verses");
-		fail(State::TooSlow);
-		return;
-	}
-	if (!ready_) {
+	sendSound();
+	if (!programs_[Suggestions::Names].ready && !programs_[Suggestions::Words].ready) {
 		setState(State::Starting);
 		return;
 	}
 	// The words standing still means the reference is complete.
-	if (bible_ && !partial_.empty() && suggestions_.partial(partial_, *bible_, now))
+	bool changed = false;
+	if (bible_) {
+		for (const Suggestions::Ear ear : kEars) {
+			const std::string &partial = programs_[ear].partial;
+			if (partial.empty())
+				continue;
+			const std::string words = ear == Suggestions::Words ? readDictation(partial).words : partial;
+			changed = suggestions_.partial(words, *bible_, now, ear) || changed;
+		}
+	}
+	if (changed)
 		emit suggestionsChanged();
 	bool muted = false;
 	{
 		std::lock_guard<std::mutex> lock(mutex_);
 		muted = muted_;
 	}
-	setState(muted ? State::Muted : now - lastSound_ > 4.0 ? State::Quiet : State::Listening);
+	setState(muted                    ? State::Muted
+		 : now - lastSound_ > 4.0 ? State::Quiet
+		 : now - behindAt_ < 20.0 ? State::Behind
+					  : State::Listening);
 }
 
 } // namespace laycue::scripture

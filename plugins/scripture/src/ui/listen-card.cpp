@@ -44,6 +44,12 @@ ListenCard::ListenCard(SoundSource source, QWidget *parent) : QWidget(parent), s
 	sourceRow_->setOpen(true);
 	connect(sourceRow_, &RowButton::clicked, this, [this]() { chooseSource(); });
 	v->addWidget(sourceRow_);
+	heard_ = innerLabel(this, QString(), 12, 400, color::textTertiary);
+	heard_->setWordWrap(false);
+	heard_->setMinimumWidth(1); // never makes the panel wider
+	heard_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+	heard_->setToolTip(lt("Laycue.Scripture.ListenHeardTip"));
+	v->addWidget(heard_);
 	box_ = new QWidget(this);
 	verses_ = new QVBoxLayout(box_);
 	verses_->setContentsMargins(0, 0, 0, 0);
@@ -52,9 +58,18 @@ ListenCard::ListenCard(SoundSource source, QWidget *parent) : QWidget(parent), s
 
 	connect(&listener_, &VerseListener::stateChanged, this, &ListenCard::refresh);
 	connect(&listener_, &VerseListener::suggestionsChanged, this, &ListenCard::rebuild);
+	connect(&listener_, &VerseListener::wordsChanged, this, &ListenCard::showWords);
 	listener_.setSource(source_);
 	refresh();
 	rebuild();
+}
+
+// The end of what was said last, on one line.
+void ListenCard::showWords()
+{
+	const QString words = QString::fromStdString(listener_.words());
+	heard_->setText(words.isEmpty() ? QStringLiteral(" ")
+					: heard_->fontMetrics().elidedText(words, Qt::ElideLeft, heard_->width()));
 }
 
 void ListenCard::setBible(std::shared_ptr<const Bible> bible)
@@ -144,16 +159,12 @@ void ListenCard::refresh()
 		text = "Laycue.Scripture.ListenNoSource";
 		colour = color::overlay;
 		break;
-	case State::Resting:
-		text = "Laycue.Scripture.ListenResting";
+	case State::Behind:
+		text = "Laycue.Scripture.ListenBehind";
 		colour = color::overlay;
 		break;
 	case State::Failed:
 		text = "Laycue.Scripture.ListenFailed";
-		colour = color::overlay;
-		break;
-	case State::TooSlow:
-		text = "Laycue.Scripture.ListenTooSlow";
 		colour = color::overlay;
 		break;
 	}
@@ -166,12 +177,13 @@ void ListenCard::refresh()
 	sourceRow_->setValue(source_.name.empty() ? lt("Laycue.Scripture.ListenChoose")
 						  : QString::fromStdString(source_.name));
 	sourceRow_->setVisible(listener_.on());
+	heard_->setVisible(listener_.on());
 }
 
 void ListenCard::rebuild()
 {
 	clear(verses_);
-	const std::vector<Reference> &all = listener_.suggestions();
+	const std::vector<Reference> all = listener_.suggestions();
 	for (const Reference &ref : all) {
 		auto *row = new RowButton(box_);
 		QString title = QString::fromStdString(referenceLabel(ref));
@@ -196,8 +208,9 @@ void ListenCard::choose(const Reference &ref)
 
 void ListenCard::chooseNewest()
 {
-	if (!listener_.suggestions().empty())
-		choose(listener_.suggestions().front());
+	const std::vector<Reference> all = listener_.suggestions();
+	if (!all.empty())
+		choose(all.front());
 }
 
 } // namespace laycue::scripture

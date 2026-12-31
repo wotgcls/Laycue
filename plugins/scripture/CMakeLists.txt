@@ -6,6 +6,8 @@ laycue_add_plugin(
     src/core/bible.hpp
     src/core/books.cpp
     src/core/books.hpp
+    src/core/dictation.cpp
+    src/core/dictation.hpp
     src/core/reference.cpp
     src/core/reference.hpp
     src/core/spoken.cpp
