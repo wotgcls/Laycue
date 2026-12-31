@@ -33,6 +33,10 @@ std::vector<std::string> wordsOf(const std::string &text)
 			return;
 		if (w[0] >= '0' && w[0] <= '9') {
 			int n = w.size() < 4 ? std::stoi(w) : 0;
+			if (n > 200 && n % 100 > 0) { // "John 316"
+				out.push_back(units[n / 100]);
+				n %= 100;
+			}
 			if (n >= 100 && n < 200) {
 				out.push_back("one");
 				out.push_back("hundred");
@@ -51,7 +55,11 @@ std::vector<std::string> wordsOf(const std::string &text)
 		}
 		w.clear();
 	};
-	for (const char c : text) {
+	const auto digitAt = [&](size_t i) {
+		return i < text.size() && text[i] >= '0' && text[i] <= '9';
+	};
+	for (size_t i = 0; i < text.size(); ++i) {
+		const char c = text[i];
 		const bool digit = c >= '0' && c <= '9';
 		const char low = c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c;
 		if (digit || (low >= 'a' && low <= 'z')) {
@@ -60,6 +68,10 @@ std::vector<std::string> wordsOf(const std::string &text)
 			w += low;
 		} else if (c != '\'') {
 			flush();
+			const bool dash = c == '-' && digitAt(i + 1);
+			const bool longDash = text.compare(i, 3, "\xE2\x80\x93") == 0 && digitAt(i + 3);
+			if (i > 0 && digitAt(i - 1) && (dash || longDash)) // "verses 4-7"
+				out.push_back("to");
 		}
 	}
 	flush();
@@ -163,6 +175,8 @@ const std::vector<Spoken> &spokenBooks()
 										  {"jennysays", "genesis"},
 										  {"jennasis", "genesis"},
 										  {"hadi", "haggai"},
+										  {"habitat", "habakkuk"},
+										  {"habitap", "habakkuk"},
 										  {"heyguy", "haggai"},
 										  {"hagee", "haggai"},
 										  {"philippines", "philippians"},

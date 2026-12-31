@@ -3,7 +3,7 @@
 // listening, and stops it:
 //
 //   laycue-listen names   Vosk, listening only for the words of Bible references
-//   laycue-listen words   sherpa-onnx, taking dictation
+//   laycue-listen words   TinyASR, taking dictation
 //
 //   in:  one line of JSON (the phrases to listen for, "names" only), then sound: 16 kHz, one channel, 16-bit, until it
 //        is closed
@@ -11,7 +11,7 @@
 //        out, "E reason" it can't work
 //
 // The libraries and voice files are beside this program. It uses no network and keeps no sound.
-#include <sherpa-onnx/c-api/c-api.h>
+#include <tinyasr.h>
 
 #include <algorithm>
 #include <condition_variable>
@@ -164,10 +164,6 @@ Library openVosk()
 	return openLibrary(L"libvosk.dll");
 }
 
-Library openSherpa()
-{
-	return openLibrary(L"words\\sherpa-onnx-c-api.dll");
-}
 #else
 using Library = void *;
 
@@ -195,18 +191,6 @@ Library openVosk()
 	return dlopen("./libvosk.dylib", RTLD_NOW);
 #else
 	return dlopen("./libvosk.so", RTLD_NOW);
-#endif
-}
-
-// The library it needs is opened first, so that it is found wherever this folder is.
-Library openSherpa()
-{
-#ifdef __APPLE__
-	dlopen("./words/libonnxruntime.dylib", RTLD_NOW | RTLD_GLOBAL);
-	return dlopen("./words/libsherpa-onnx-c-api.dylib", RTLD_NOW);
-#else
-	dlopen("./words/libonnxruntime.so", RTLD_NOW | RTLD_GLOBAL);
-	return dlopen("./words/libsherpa-onnx-c-api.so", RTLD_NOW);
 #endif
 }
 
@@ -262,71 +246,59 @@ int listenForNames(Sound &sound, const std::string &phrases)
 	return 0; // leaving frees everything
 }
 
-struct Sherpa {
-	decltype(&SherpaOnnxCreateOnlineRecognizer) recognizerNew = nullptr;
-	decltype(&SherpaOnnxCreateOnlineStream) streamNew = nullptr;
-	decltype(&SherpaOnnxOnlineStreamAcceptWaveform) accept = nullptr;
-	decltype(&SherpaOnnxIsOnlineStreamReady) ready = nullptr;
-	decltype(&SherpaOnnxDecodeOnlineStream) decode = nullptr;
-	decltype(&SherpaOnnxGetOnlineStreamResult) result = nullptr;
-	decltype(&SherpaOnnxDestroyOnlineRecognizerResult) resultFree = nullptr;
-	decltype(&SherpaOnnxOnlineStreamIsEndpoint) over = nullptr;
-	decltype(&SherpaOnnxOnlineStreamReset) reset = nullptr;
-	decltype(&SherpaOnnxOnlineStreamInputFinished) finished = nullptr;
-};
+// The words in one of TinyASR's events, which are JSON: every "text":"…" in it.
+std::string textsIn(const std::string &event)
+{
+	static const std::string key = "\"text\":\"";
+	std::string all;
+	for (size_t at = event.find(key); at != std::string::npos; at = event.find(key, at)) {
+		std::string word;
+		for (at += key.size(); at < event.size() && event[at] != '"'; ++at) {
+			if (event[at] == '\\')
+				++at;
+			if (at < event.size() && static_cast<unsigned char>(event[at]) >= ' ')
+				word += event[at];
+		}
+		all += (all.empty() || word.empty() || word[0] == ' ' ? "" : " ") + word;
+	}
+	return all;
+}
+
+// What happened since the last time: finished sentences and the one that is going on.
+void sayEvents(const char *json, std::string &last)
+{
+	static const std::string start = "{\"type\":\"";
+	const std::string events = json ? json : "";
+	for (size_t at = events.find(start); at != std::string::npos;) {
+		const size_t next = events.find(start, at + 1);
+		const std::string event = events.substr(at, next == std::string::npos ? next : next - at);
+		if (event.compare(start.size(), 7, "commit\"") == 0) {
+			const std::string words = textsIn(event);
+			if (!words.empty())
+				say('F', words);
+			last.clear();
+		} else if (event.compare(start.size(), 8, "partial\"") == 0) {
+			sayPartial(textsIn(event), last);
+		}
+		at = next;
+	}
+}
 
 int takeDictation(Sound &sound)
 {
-	const Library lib = openSherpa();
-	Sherpa sherpa;
-	if (!lib || !find(lib, "SherpaOnnxCreateOnlineRecognizer", sherpa.recognizerNew) ||
-	    !find(lib, "SherpaOnnxCreateOnlineStream", sherpa.streamNew) ||
-	    !find(lib, "SherpaOnnxOnlineStreamAcceptWaveform", sherpa.accept) ||
-	    !find(lib, "SherpaOnnxIsOnlineStreamReady", sherpa.ready) ||
-	    !find(lib, "SherpaOnnxDecodeOnlineStream", sherpa.decode) ||
-	    !find(lib, "SherpaOnnxGetOnlineStreamResult", sherpa.result) ||
-	    !find(lib, "SherpaOnnxDestroyOnlineRecognizerResult", sherpa.resultFree) ||
-	    !find(lib, "SherpaOnnxOnlineStreamIsEndpoint", sherpa.over) ||
-	    !find(lib, "SherpaOnnxOnlineStreamReset", sherpa.reset) ||
-	    !find(lib, "SherpaOnnxOnlineStreamInputFinished", sherpa.finished)) {
-		say('E', "library");
-		return 1;
-	}
-	SherpaOnnxOnlineRecognizerConfig config = {};
-	config.feat_config.sample_rate = int32_t(kSecond);
-	config.feat_config.feature_dim = 80;
-	config.model_config.transducer.encoder = "words/encoder.onnx";
-	config.model_config.transducer.decoder = "words/decoder.onnx";
-	config.model_config.transducer.joiner = "words/joiner.onnx";
-	config.model_config.tokens = "words/tokens.txt";
-	config.model_config.num_threads = 1; // the other cores are for OBS
-	config.model_config.provider = "cpu";
-	config.decoding_method = "greedy_search";
-	config.enable_endpoint = 1;
-	config.rule1_min_trailing_silence = 2.4f;
-	config.rule2_min_trailing_silence = 1.0f;
-	config.rule3_min_utterance_length = 20.0f;
-	const SherpaOnnxOnlineRecognizer *recognizer = sherpa.recognizerNew(&config);
-	const SherpaOnnxOnlineStream *stream = recognizer ? sherpa.streamNew(recognizer) : nullptr;
-	if (!stream) {
+	char error[512] = {};
+	tinyasr_models *models = tinyasr_load_file("words/english.tzf", "words/silero_vad.onnx", error, sizeof(error));
+	// "Low CPU": it checks the sentence so far a little less often, and hears just as well. On a slow computer it
+	// also makes those checks rarer by itself.
+	tinyasr_session *session = models ? tinyasr_session_new(models, "en", nullptr, 0, 1, error, sizeof(error))
+					  : nullptr;
+	if (!session) {
 		say('E', "voice");
 		return 1;
 	}
+	tinyasr_set_threads(models, 1); // the other cores are for OBS
 	say('R');
 
-	const auto words = [&]() {
-		while (sherpa.ready(recognizer, stream))
-			sherpa.decode(recognizer, stream);
-		const SherpaOnnxOnlineRecognizerResult *result = sherpa.result(recognizer, stream);
-		std::string text = result && result->text ? result->text : "";
-		if (result)
-			sherpa.resultFree(result);
-		for (char &c : text) {
-			if (c == '\n' || c == '\r')
-				c = ' ';
-		}
-		return text;
-	};
 	std::vector<int16_t> in;
 	std::vector<float> samples;
 	std::string last;
@@ -337,24 +309,10 @@ int takeDictation(Sound &sound)
 		samples.resize(in.size());
 		for (size_t i = 0; i < in.size(); ++i)
 			samples[i] = float(in[i]) / 32768.0f;
-		sherpa.accept(stream, int32_t(kSecond), samples.data(), int32_t(samples.size()));
-		const std::string text = words();
-		if (sherpa.over(recognizer, stream)) {
-			if (!text.empty())
-				say('F', text);
-			last.clear();
-			sherpa.reset(recognizer, stream);
-		} else {
-			sayPartial(text, last);
-		}
+		sayEvents(tinyasr_session_push(session, samples.data(), samples.size()), last);
 	}
-	samples.assign(kSecond / 2, 0.0f);
-	sherpa.accept(stream, int32_t(kSecond), samples.data(), int32_t(samples.size()));
-	sherpa.finished(stream);
-	const std::string text = words();
-	if (!text.empty())
-		say('F', text);
-	return 0;
+	sayEvents(tinyasr_session_finish(session), last);
+	return 0; // leaving frees everything
 }
 
 int run(bool dictation)

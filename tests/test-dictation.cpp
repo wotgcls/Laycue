@@ -54,6 +54,15 @@ TEST_CASE("dictation: references as they are written down")
 	CHECK_EQ(heard("Turn with me to the Gospel of John Chapter three, verse sixteen, and when you get there"),
 		 std::string("John 3:16"));
 	CHECK_EQ(heard("First Corinthians chapter 13, verses 4 to 7."), std::string("1 Corinthians 13:4-7"));
+	CHECK_EQ(heard("Turn to John 3:16, and when you get there"), std::string("John 3:16"));
+	CHECK_EQ(heard("1 Corinthians 13, verses 4-7. That is what love looks like."),
+		 std::string("1 Corinthians 13:4-7"));
+	CHECK_EQ(heard("John 316 says it"), std::string("John 3:16"));
+	CHECK_EQ(heard("Romans 8:28\xE2\x80\x93"
+		       "30"),
+		 std::string("Romans 8:28-30"));
+	CHECK_EQ(heard("The Bible says in habitat chapter 2, verse 2, write the vision"), std::string("Habakkuk 2:2"));
+	CHECK_EQ(heard("John chapter 3, verse 16: «and when you did their say, amen.»"), std::string("John 3:16"));
 	CHECK_EQ(heard("Psalm 119 verse 105"), std::string("Psalms 119:105"));
 	CHECK_EQ(heard("Matthew six thirty three is one of my favourite scriptures"), std::string("Matthew 6:33"));
 	CHECK_EQ(heard("Let us read from some twenty three verse one together"), std::string("Psalms 23:1"));
@@ -127,19 +136,22 @@ TEST_CASE("dictation: a verse that is quoted without its reference")
 TEST_CASE("dictation: what two ears agree on pushes out the other guesses")
 {
 	Suggestions s;
-	s.final("micah chapter three verse ten", kjv(), 1.0);
+	s.final("micah chapter one verse two", kjv(), 0.8);
 	s.final("john chapter three verse sixteen", kjv(), 1.2);
-	CHECK_EQ(shown(s), std::string("John 3:16, Micah 3:10"));
-	s.final("job chapter three verse sixteen", kjv(), 2.0, Suggestions::Words); // two of three the same: a rival
-	CHECK_EQ(shown(s), std::string("Job 3:16, John 3:16, Micah 3:10"));
+	CHECK_EQ(shown(s), std::string("John 3:16, Micah 1:2"));
+	// Dictation hears better: what is quite different makes way, what is nearly the same stays to pick from.
+	s.final("job chapter three verse sixteen", kjv(), 2.0, Suggestions::Words);
+	CHECK_EQ(shown(s), std::string("Job 3:16, John 3:16"));
+	s.final("leviticus nine", kjv(), 2.5);
+	CHECK_EQ(shown(s), std::string("Job 3:16, John 3:16"));
 	Reference john;
 	parseReference("John 3:16", john);
 	CHECK(s.quoted(john, 4.0));
-	CHECK_EQ(shown(s), std::string("John 3:16, Micah 3:10"));
+	CHECK_EQ(shown(s), std::string("John 3:16"));
 	CHECK(!s.quoted(john, 5.0)); // still being quoted
 	s.remove(john);              // shown on screen
 	CHECK(!s.quoted(john, 6.0));
-	CHECK_EQ(shown(s), std::string("Micah 3:10"));
+	CHECK_EQ(shown(s), std::string());
 
 	// Only "Corinthians" was heard: both stay, for the operator to pick from.
 	Suggestions two;

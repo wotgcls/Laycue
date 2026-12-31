@@ -31,5 +31,6 @@ for program in programs:
         heard = done.stdout.decode(errors="replace").splitlines()
         print(program, mode, "exit", done.returncode, heard[-3:], done.stderr.decode(errors="replace")[-500:])
         words = [h.lower().replace(",", "") for h in heard]
-        if done.returncode != 0 or "R" not in heard or not any("chapter three verse sixteen" in w for w in words):
+        said = ("chapter three verse sixteen", "chapter 3 verse 16")
+        if done.returncode != 0 or "R" not in heard or not any(s in w for w in words for s in said):
             sys.exit(f"{mode}: it did not hear John chapter three verse sixteen")

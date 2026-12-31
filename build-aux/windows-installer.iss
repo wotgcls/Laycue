@@ -72,6 +72,8 @@ Source: "{#SourceDir}\laycue-slides\*"; DestDir: "{app}\laycue-slides"; Excludes
 [InstallDelete]
 ; Earlier versions installed a single "laycue" folder; remove it so OBS does not load two copies.
 Type: filesandordirs; Name: "{app}\laycue"
+; The speech files of an earlier "Listen for verses" (100 MB). The new ones are installed after this.
+Type: filesandordirs; Name: "{app}\laycue-scripture\data\listen\words"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\laycue-scenes"

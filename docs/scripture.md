@@ -98,13 +98,15 @@ What to expect:
   When it isn't sure between two, both come up: pick the right one.
 - The grey line under the switch is what it hears, as it is said. Its spelling mistakes don't matter. If the line moves
   and is close to what is being said, the sound is right; if it is nonsense, try a cleaner source.
-- It takes a few percent of a processor and about 250 MB of memory while it is on. If the computer is too busy, it skips
+- While it is on it takes about a third of one processor core and 220 MB of memory. On a slow computer it checks what
+  it heard less often. If the computer is too busy, it skips
   some sound and says so, instead of falling behind.
 - A source muted in OBS is not listened to. Its volume slider makes no difference.
 - It works without internet. No sound is saved or sent anywhere.
 
-Two recognisers listen at once, because they fail differently: Vosk only knows the words of references, and sherpa-onnx
-with Kroko's voice files takes dictation. What both agree on pushes out the other guesses.
+Two recognisers listen at once, because they fail differently: Vosk only knows the words of references, and TinyASR takes
+dictation. What both agree on pushes out the other guesses, and a whole verse from TinyASR outweighs something quite
+different from Vosk. Building Laycue needs Rust (https://rustup.rs) for TinyASR; it uses no other Rust packages.
 
 Code: `core/dictation.*` repairs dictated book names by sound and finds quoted verses; `core/spoken.*` turns words into
 references, checks them against the chapters and verses that exist, and merges what the two heard (tested in

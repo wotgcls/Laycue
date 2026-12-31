@@ -551,7 +551,17 @@ bool Suggestions::put(const Reference &ref, int heardBy, double now)
 		if (lesser && now - i.at < kMoment && !(i.heardBy & heardBy))
 			return put(Reference(i.ref), heardBy, now);
 	}
+	// Dictation hears better: a whole verse from it outweighs something quite different that only Names made of the same
+	// words. When they nearly agree, both stay, for the operator to pick from.
+	const auto outweighs = [&](const Item &better, const Item &guess) {
+		return now - std::min(better.at, guess.at) < kMoment && guess.heardBy == 1 << Names &&
+		       (better.heardBy & ~(1 << Names)) != 0 && better.ref.verseFrom > 0 &&
+		       !(better.ref == guess.ref) && !sameName(better.ref.book, guess.ref.book) &&
+		       !rivals(better.ref, guess.ref);
+	};
 	Item item = {ref, now, heardBy};
+	if (std::any_of(items_.begin(), items_.end(), [&](const Item &i) { return outweighs(i, item); }))
+		return false;
 	const auto known = std::find_if(items_.begin(), items_.end(), [&](const Item &i) { return i.ref == ref; });
 	bool changed = true;
 	if (known != items_.end()) {
@@ -575,8 +585,9 @@ bool Suggestions::put(const Reference &ref, int heardBy, double now)
 					    const bool fuller = r.book == ref.book && r.chapter == ref.chapter &&
 								(r.verseFrom == 0 ||
 								 (r.verseFrom == ref.verseFrom && r.verseTo == 0));
-					    return fuller || (agreed(item) && !agreed(i) && now - i.at < kMoment &&
-							      rivals(r, ref));
+					    return fuller || outweighs(item, i) ||
+						   (agreed(item) && !agreed(i) && now - i.at < kMoment &&
+						    rivals(r, ref));
 				    }),
 		     items_.end());
 	changed = changed || items_.size() != before;
